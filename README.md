@@ -47,10 +47,12 @@ Requirements: Python 3.10+ and FFmpeg/ffprobe on `PATH`. The launcher
 installs `requirements.txt` and the free MOSS voice clone
 (`requirements-moss.txt`) into `.venv` on first run (model ~728 MB
 then downloads on first use). The optional Chatterbox backend has
-separate heavy dependencies in `requirements-local-clone.txt`. For
-the clone backends, upload your voice sample in the dashboard under
-**Auto voice** (10–30 seconds of English speech) — it is saved only
-as `ref.wav` in the tool folder on your computer (git-ignored).
+separate heavy dependencies in `requirements-local-clone.txt`. Auto
+voice works immediately with the bundled built-in voice — no upload
+needed. To clone your own voice instead, upload a voice sample in
+the dashboard under **Auto voice** (10–30 seconds of speech); it is
+saved only as `ref.wav` in the tool folder on your computer
+(git-ignored).
 
 ### Command line
 
@@ -108,6 +110,13 @@ options stay hidden in the backend):
   **Add my voice** (upload one
   full-episode audio file you generated elsewhere; the video syncs to
   it). See "Voice engines" below.
+- **Beat animation (both packs)** — nothing sits frozen: family-drama
+  speech/thought bubbles **pop in** at their spoken moment,
+  expressions land on their beat, symbolic overlay icons (heart,
+  storm cloud, clock, papers, phone, tear, coin, bulb, flowers,
+  coffee…) pop in beside the speaker at the exact keyword word,
+  and the camera makes a gentle push-in per shot (hard cuts stay).
+  Bodies stay still/straight, no walking, no idle sway.
 - **Generate** — live per-stage progress bars (voice → verification →
   word timings → render) plus a log.
 - **Preview player + download button** when the build finishes.
@@ -202,8 +211,15 @@ Auto-voice backends are configured in `config.json`
 - **Local MOSS clone (default free backend)** — MOSS-TTS-Nano ONNX
   (OpenMOSS-Team, Apache-2.0), fully local, ~3.4× real-time:
   **~30 min voice per episode** (measured 17.9 s per line, exact
-  transcript). Uses the same local reference voice (`moss.ref_wav`,
-  empty = reuse `chatterbox.ref_wav`; never uploaded anywhere).
+  transcript). **Works out of the box** with the bundled built-in
+  reference voice (`assets/default_ref.wav`, a neutral adult male
+  sample — see "Built-in voice" below), in English, Japanese and
+  Spanish. Uploading your own voice sample in the dashboard
+  (Auto voice → Your voice sample, 10–30 s) replaces it with a clone
+  of your voice; the sample is saved only as `ref.wav` in the tool
+  folder (git-ignored, never uploaded anywhere). Reference
+  resolution: uploaded/configured sample first (`moss.ref_wav`,
+  empty = reuse `chatterbox.ref_wav`), built-in voice otherwise.
   Setup: `python -m pip install -r requirements-moss.txt` — the model
   weights (~728 MB) then **download automatically on first use** into
   `models/moss/` (git-ignored, never committed; or download manually
@@ -212,11 +228,25 @@ Auto-voice backends are configured in `config.json`
   ~4.8 GB; lines generate sequentially, one at a time.
 - **Local Chatterbox clone** — free, fully local, slow fallback
   (~30× real-time:
-  an 8-minute voiceover takes ~4 hours). Reference voice: put your own local `ref.wav` in the tool
-  folder (or set `chatterbox.ref_wav` in `config.json`). `ref.wav` is
-  git-ignored and must never be committed.
+  an 8-minute voiceover takes ~4 hours). Same reference resolution
+  as MOSS: uploaded/configured sample first (`ref.wav` in the tool
+  folder or `chatterbox.ref_wav` in `config.json`; git-ignored,
+  never committed), built-in voice otherwise.
 - **Auto** (default) uses ElevenLabs when configured, else the free
-  MOSS clone, else Chatterbox.
+  MOSS clone, else Chatterbox — language-aware, so e.g. Japanese
+  never falls back to English-only Chatterbox while MOSS can do it.
+
+### Built-in voice
+
+`assets/default_ref.wav` is a neutral adult male reference sample
+generated locally with [Kyutai Pocket TTS](https://kyutai.org)
+(model weights CC-BY-4.0) using its catalog voice "marius" from
+[kyutai/tts-voices](https://huggingface.co/kyutai/tts-voices)
+(voice-donations, CC0). It exists so Auto voice generates
+immediately with zero uploads; it is not any user's voice. Upload
+your own sample in the dashboard to clone your voice instead —
+lines cached under the built-in voice are kept separate from lines
+cached under your sample.
 
 Every line is **cached** by `hash(backend + voice + text)` in
 `cache/voice/`, so re-renders and script tweaks only generate changed
@@ -255,6 +285,12 @@ headline top-left + red underline, grey sub, info **card in every
 shot**, big stickman actor with prop on the right moving progressively
 forward (**no idle sway**), caption chunk bottom-centre with no
 background, synced to the voice. One narration line = one shot.
+Elements **arrive with the narration**, like the originals: headline
+slides in, underline draws in, sub follows, the card **floats in
+with a pop at its spoken word**, the actor settles then steps
+forward at clause beats, and doodle marks (✦ ♥ ? ☂ …) pop in
+staggered at beats. Motion is beat-driven entrances only — never
+continuous wobble.
 The original builds used a fresh AI actor illustration per scene; the
 tool code-draws the stickman in the same grammar (layout/card/text/
 motion are the proven ones).

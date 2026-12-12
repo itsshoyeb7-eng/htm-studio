@@ -32,6 +32,9 @@ proofcheck/
 *.ogg
 *.flac
 *.report.json
+# The bundled built-in reference voice ships with the tool (not a
+# user voice sample — those stay ignored above).
+!assets/default_ref.wav
 dashboard-*.png
 templates-contact-sheet*.png
 
