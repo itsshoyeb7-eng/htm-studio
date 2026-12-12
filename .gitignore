@@ -1,0 +1,64 @@
+# Local configuration and secrets — never commit these
+config.json
+.env
+.env.*
+*.env
+*secret*
+*credential*
+*.pem
+*.key
+
+# Voice references, uploads, caches, jobs and generated media
+ref.wav
+voice-ref*
+cache/
+.cache/
+hf-cache/
+models/
+uploads/
+jobs/
+outputs/
+output/
+voice-test/
+proofcheck/
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.wav
+*.mp3
+*.m4a
+*.aac
+*.ogg
+*.flac
+*.report.json
+dashboard-*.png
+templates-contact-sheet*.png
+
+# Model weights / local AI artifacts
+*.safetensors
+*.onnx
+*.pt
+*.pth
+*.ckpt
+*.bin
+
+# Python / local environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# Logs and OS/editor files
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Muse GitHub snapshot sync metadata (local provenance only)
+*.muse-github-snapshot-sync.json
+*.muse-github-snapshot-sync.json.tmp-*

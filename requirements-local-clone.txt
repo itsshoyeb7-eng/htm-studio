@@ -1,0 +1,7 @@
+# Optional: local Chatterbox voice-clone backend.
+# This is intentionally separate from requirements.txt because it pulls in
+# large PyTorch/model dependencies. The dashboard, Add-my-voice mode and
+# ElevenLabs mode do not need this file.
+# Install only if you will use a local ref.wav voice clone:
+#   python -m pip install -r requirements-local-clone.txt
+chatterbox-tts==0.1.7

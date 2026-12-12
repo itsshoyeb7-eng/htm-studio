@@ -1,0 +1,38 @@
+{
+ "chatterbox": {
+  "hf_home": ".cache/huggingface",
+  "ref_wav": "ref.wav"
+ },
+ "elevenlabs": {
+  "api_key": "",
+  "api_key_env": "ELEVENLABS_API_KEY",
+  "model_id": "eleven_multilingual_v2",
+  "similarity_boost": 0.75,
+  "stability": 0.5,
+  "voice_id": ""
+ },
+ "render": {
+  "crf": 18,
+  "fps": 30,
+  "gap": 0.35,
+  "height": 1080,
+  "preset": "veryfast",
+  "tail": 0.8,
+  "width": 1920,
+  "ratio": "16:9"
+ },
+ "text": {
+  "enabled": true,
+  "font_size": 58,
+  "words_per_phrase": 8
+ },
+ "voice": {
+  "backend": "auto"
+ },
+ "timings": {
+  "model": "small"
+ },
+ "template": {
+  "pack": "animated-family-drama"
+ }
+}
