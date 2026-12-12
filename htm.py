@@ -17,8 +17,8 @@ else the built-in "Animated Family Drama" pack.
 Script in -> finished 1920x1080 episode out: voice generation
 (ElevenLabs API, local MOSS clone or Chatterbox fallback) OR an uploaded voice file
 (--voice-file, one full-episode track synced to the script), whisper
-word timings, template scenes, facial expressions, word-by-word
-narration text. See README.md for the script format and configuration.
+word timings, smooth template scenes, facial expressions,
+B1-style caption chunks + info cards, narration-beat slide animation. See README.md for the script format and configuration.
 """
 import argparse
 import json
@@ -100,6 +100,8 @@ def cmd_build(args, progress=_progress, cfg_overrides=None):
             raise SystemExit(f"no lines found for scene(s) {wanted}")
     if getattr(args, "scene_art", None):
         cfg.setdefault("b1", {})["scene_art"] = args.scene_art
+    if getattr(args, "transition", None):
+        cfg.setdefault("render", {})["transition"] = args.transition
     language = voice.resolve_language(
         cfg, getattr(args, "language", None),
         " ".join(l.text for l in lines))
@@ -152,6 +154,8 @@ def cmd_build(args, progress=_progress, cfg_overrides=None):
         report["scene_art"] = tl["b1"].get("art_stats")
     report["duration_secs"] = round(tl["total"], 2)
     report["shots"] = len(tl["shots"])
+    report["transition"] = tl.get("transition")
+    report["cards"] = len(tl.get("cards") or [])
 
     rrep = render.render_video(tl, args.out, cfg, jobs=args.jobs,
                                progress=progress)
@@ -288,13 +292,16 @@ def main():
                    help="subtitle anchor y, %% of frame height (default 92.8)")
     b.add_argument("--text-color", help="subtitle colour #rrggbb")
     b.add_argument("--highlight-color",
-                   help="spoken-word highlight colour #rrggbb")
+                   help="caption accent-rule colour #rrggbb")
     b.add_argument("--font", help="subtitle font id (dejavu, liberation, "
                                   "noto, serif, mono)")
     b.add_argument("--font-size", type=int, help="subtitle font size")
     b.add_argument("--voice-file",
                    help="uploaded voice file (one full-episode track) "
                         "instead of generated voice")
+    b.add_argument("--transition", choices=["slide", "fade", "cut"],
+                   help="Family Drama shot transition (default slide; "
+                        "cut = hard cuts)")
     b.add_argument("--scene-art", choices=["ai", "library", "auto"],
                    help="B1 scene art: ai = free Cloudflare FLUX scenes "
                         "per line (key in config.json cloudflare.*), "

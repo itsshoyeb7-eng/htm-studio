@@ -19,16 +19,17 @@
   "preset": "veryfast",
   "tail": 0.8,
   "width": 1920,
-  "ratio": "16:9"
+  "ratio": "16:9",
+  "transition": "slide"
  },
  "text": {
   "enabled": true,
-  "font_size": 58,
-  "words_per_phrase": 8,
+  "font_size": 48,
+  "words_per_phrase": 7,
   "x_pct": 50.0,
-  "y_pct": 92.8,
-  "text_color": "#ffffff",
-  "spoken_color": "#ffd500",
+  "y_pct": 91.5,
+  "text_color": "#25231f",
+  "spoken_color": "#ec4338",
   "font": "dejavu"
  },
  "voice": {

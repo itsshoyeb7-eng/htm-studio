@@ -96,35 +96,43 @@ options stay hidden in the backend):
   scenes, shots, lines, words and the **estimated length** (from the
   script + voice pace). There is deliberately **no duration setting**:
   video length comes from the script + voice automatically.
-- **Subtitle text** — on/off toggle for the word-by-word narration
-  text (off = no narration text burned in; speech/thought bubbles
-  still show), a **drag-to-position preview** (drag the text anywhere
-  on the frame; position is stored as % of frame width/height, so it
-  works for both 16:9 and 9:16), text colour, spoken-word highlight
-  colour, font selector and size slider. Default = the approved look:
-  bottom-centre, bold white, yellow spoken word. CLI equivalents:
-  `--no-text --text-x 50 --text-y 10 --text-color #ffffff
-  --highlight-color #ffd500 --font serif --font-size 64`.
+- **Subtitle text** — on/off toggle for **B1-style caption chunks**
+  (off = no narration text burned in; speech/thought bubbles still
+  show). A short chunk appears as one clean bold-ink line, pops/fades
+  in with its spoken words, and a red accent rule draws underneath —
+  no one-word karaoke. **Drag-to-position preview** (position stored
+  as % of frame, works for 16:9 and 9:16), text colour, accent-rule
+  colour, font selector and size slider. Default = B1 design:
+  bottom-centre, bold ink on a soft cream wash, red rule. CLI:
+  `--no-text --text-x 50 --text-y 10 --text-color #25231f
+  --highlight-color #ec4338 --font serif --font-size 48`.
 - **Voice select** — two choices: **Auto voice** (the tool generates
   it: ElevenLabs API / free MOSS clone / Chatterbox fallback) or
   **Add my voice** (upload one
   full-episode audio file you generated elsewhere; the video syncs to
   it). See "Voice engines" below.
-- **Beat animation (both packs)** — nothing sits frozen: family-drama
-  speech/thought bubbles **pop in** at their spoken moment,
-  expressions land on their beat, symbolic overlay icons (heart,
-  storm cloud, clock, papers, phone, tear, coin, bulb, flowers,
-  coffee…) pop in beside the speaker at the exact keyword word,
-  and the camera makes a gentle push-in per shot (hard cuts stay).
-  Bodies stay still/straight, no walking, no idle sway.
+- **Beat animation (both packs)** — nothing sits frozen. Family
+  Drama: characters **slide in** at shot start and reposition in
+  small steps at each narration line (focus character toward the
+  scene centre), shots **slide-transition** smoothly (Advanced →
+  Shot transition: slide/fade/hard cut; CLI `--transition`),
+  **B1-style info cards** float/slide in at key beats (anniversary,
+  silence, breakfast, first smile, divorce papers…) placed so they
+  never cover faces, speech/thought bubbles pop in at their spoken
+  moment, expressions land on their beat, symbolic overlay icons
+  pop in beside the speaker at the exact keyword, and the camera
+  makes a gentle push-in per shot. Sets are smooth gradient rooms
+  with detailed props; characters are prettier (shaped hair, dress/
+  shirt detail, hands, shoes, soft shading) and always straight.
+  No walking/limb animation, no idle sway.
 - **Generate** — live per-stage progress bars (voice → verification →
   word timings → render) plus a log.
 - **Preview player + download button** when the build finishes.
 
 Everything else lives behind the collapsed **Advanced — backend
 options** section (closed by default): backend status badges and
-voice-cache count, text-animation settings (on/off, font size, words
-per phrase), render settings (resolution, FPS, CRF, scene filter),
+voice-cache count, text-animation settings (words per caption chunk),
+render settings (resolution, FPS, CRF, shot transition, scene filter),
 skip-verify, script-format help, and the reference panels (template
 contact sheet, characters, poses, expression presets — all read from
 the selected pack). The backend keeps every capability; the main
@@ -355,7 +363,9 @@ templates, character set, poses, expression presets, script setting
 words, narration-text style, end-card style, sample script and default
 narrator. The dashboard switcher and `--pack <id>` select it; the
 default comes from `config.json` → `template.pack`, else the built-in
-**Animated Family Drama** pack (the HalfTheMan setup, unchanged).
+**Animated Family Drama** pack (HalfTheMan format with the 2026-12-12
+visual upgrade: B1 caption design, info cards, smooth sets, prettier
+straight characters, narration-beat slide animation).
 
 > **Rule (Shoyeb): templates are never invented.** Only templates we
 > have already built **and Shoyeb approved as good** go into the
@@ -456,9 +466,9 @@ htm/fonts.py            cross-platform subtitle font families
 htm/chatterbox_worker.py  local-clone batch worker
 htm/timings.py          whisper word timings + alignment
 htm/rig.py              characters, body primitives, expressive heads, poses
-htm/scenes.py           scene templates
+htm/scenes.py           smooth layered scene templates (slide-ready)
 htm/expressions.py      emotion presets + tracks
-htm/textanim.py         narration text animation + bubbles
+htm/textanim.py         B1 caption chunks + clean bubbles
 htm/render.py           timeline + frame render + ffmpeg encode
 htm/dashboard.py        local web dashboard
 start_htm.bat           Windows double-click launcher (waits, then opens browser)
@@ -476,8 +486,9 @@ models/                 MOSS weights (downloaded, git-ignored)
 
 ## Honest limits
 
-- Bodies are still (faces + text move; no walking/limb animation — by
-  design, after the crooked-walk rejection). Poses are front-view.
+- Bodies slide/reposition on narration beats but limbs do not walk
+  or gesture (by design, after the crooked-walk rejection). Poses
+  are front-view; seated/lying characters slide less than standing.
 - Mouth movement is envelope-driven (open/close), not phoneme shapes.
 - Scene composition is template-based: a brand-new location needs a new
   template (30–60 min of drawing code), then it is reusable forever.
