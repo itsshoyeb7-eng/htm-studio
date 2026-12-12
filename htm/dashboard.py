@@ -344,36 +344,36 @@ PAGE_HTML = r"""<!DOCTYPE html>
 --acc:#ffb020;--acc2:#ff7847;--ok:#3ecf8e;--bad:#ff5c5c;--line:#333a4d}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);
 font:15px/1.5 system-ui,Segoe UI,Roboto,sans-serif}
-header{display:flex;align-items:center;gap:16px;padding:14px 22px;
+header{display:flex;align-items:center;gap:16px;padding:10px 22px;
 background:linear-gradient(90deg,#1b1e28,#232838);border-bottom:1px solid var(--line)}
 header h1{font-size:20px;margin:0}header .sub{color:var(--mut);font-size:13px}
 .badges{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
 .badge{padding:4px 10px;border-radius:999px;background:var(--panel2);
 border:1px solid var(--line);font-size:12.5px}
 .badge b{color:var(--ok)}.badge .off{color:var(--bad)}
-main{display:grid;grid-template-columns:minmax(480px,1.15fr) 1fr;gap:16px;
-padding:16px 22px;max-width:1680px;margin:0 auto}
+main{display:grid;grid-template-columns:minmax(480px,1.15fr) 1fr;gap:12px;
+padding:12px 22px;max-width:1680px;margin:0 auto}
 @media(max-width:1000px){main{grid-template-columns:1fr}}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;
-padding:16px 18px;margin-bottom:16px}
-.card h2{margin:0 0 10px;font-size:15px;letter-spacing:.04em;text-transform:uppercase;
+padding:12px 16px;margin-bottom:12px}
+.card h2{margin:0 0 8px;font-size:15px;letter-spacing:.04em;text-transform:uppercase;
 color:var(--acc)}
-textarea{width:100%;height:340px;background:#12141a;color:var(--ink);
+textarea{width:100%;height:212px;background:#12141a;color:var(--ink);
 border:1px solid var(--line);border-radius:10px;padding:12px;
 font:13.5px/1.55 ui-monospace,Consolas,monospace;resize:vertical}
-label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+label{display:block;font-size:13px;color:var(--mut);margin:8px 0 4px}
 select,input[type=text],input[type=number]{background:#12141a;color:var(--ink);
 border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:14px}
 .row{display:flex;gap:14px;flex-wrap:wrap}.row>div{flex:1;min-width:130px}
 .radio{display:flex;gap:8px;flex-wrap:wrap}
 .radio label{display:flex;align-items:center;gap:6px;background:var(--panel2);
-border:1px solid var(--line);border-radius:10px;padding:8px 12px;cursor:pointer;
+border:1px solid var(--line);border-radius:10px;padding:7px 11px;cursor:pointer;
 color:var(--ink);margin:0;font-size:14px}
 .radio input{accent-color:var(--acc)}
 .radio label small{color:var(--mut)}
 input[type=file]{background:#12141a;color:var(--ink);border:1px dashed var(--line);
-border-radius:10px;padding:12px;width:100%;font-size:14px}
-button.gen{width:100%;margin-top:16px;padding:14px;border:0;border-radius:12px;
+border-radius:10px;padding:9px;width:100%;font-size:14px}
+button.gen{width:100%;margin-top:12px;padding:13px;border:0;border-radius:12px;
 background:linear-gradient(90deg,var(--acc),var(--acc2));color:#1a1206;
 font-size:17px;font-weight:700;cursor:pointer}
 button.gen:disabled{opacity:.45;cursor:wait}
@@ -384,7 +384,7 @@ background:var(--ok);color:#06251a;font-weight:700;text-decoration:none}
 transition:width .4s}
 .stage{display:flex;justify-content:space-between;font-size:13px;color:var(--mut)}
 #log{background:#0e1015;border:1px solid var(--line);border-radius:10px;
-padding:10px 12px;height:150px;overflow:auto;font:12.5px ui-monospace,monospace;
+padding:10px 12px;height:118px;overflow:auto;font:12.5px ui-monospace,monospace;
 color:#c8d2e8;white-space:pre-wrap}
 video{width:100%;border-radius:12px;background:#000;aspect-ratio:16/9}
 video.vert{aspect-ratio:9/16;max-height:640px;width:auto;margin:0 auto;display:block}
@@ -395,8 +395,12 @@ padding:3px 10px;font-size:12.5px;color:#cfd6ea}
 .tpl b{color:var(--ink)}.tpl span{color:var(--mut)}
 img.sheet{width:100%;border-radius:10px;border:1px solid var(--line)}
 .hint{color:var(--mut);font-size:12.5px;margin-top:6px}
-.packs{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
-.pack{border:2px solid var(--line);border-radius:12px;padding:12px 14px;
+.packs{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px}
+.tplrow{display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap}
+.tplrow .tplmain{flex:1;min-width:300px}
+.tplrow .tplratio{flex:0 0 auto}
+.tplrow .tplratio label{margin-top:0}
+.pack{border:2px solid var(--line);border-radius:12px;padding:9px 12px;
 background:var(--panel2);cursor:pointer;text-align:left;color:var(--ink);
 font:inherit;width:100%}
 .pack:hover{border-color:#4a5570}
@@ -420,13 +424,21 @@ text-transform:uppercase;color:var(--acc)}
 #analyze.warn{color:#ffb3b3;background:#3a1f24;border:1px solid var(--bad);
 border-radius:10px;padding:10px 12px;font-weight:600}
 button.gen:disabled{cursor:not-allowed}
-#subpreview{position:relative;width:100%;aspect-ratio:16/9;border-radius:12px;
-border:1px solid var(--line);overflow:hidden;cursor:crosshair;touch-action:none;
+.subrow{display:flex;gap:14px;align-items:flex-start;margin-top:8px}
+.subgrid{flex:1;min-width:0;display:grid;grid-template-columns:1fr 1fr;
+gap:0 14px}
+.subgrid label{margin-top:6px}
+.subgrid select{width:100%}
+@media(max-width:640px){.subrow{flex-direction:column}}
+#subpreview{position:relative;width:250px;flex:0 0 auto;aspect-ratio:16/9;
+border-radius:10px;border:1px solid var(--line);overflow:hidden;
+cursor:crosshair;touch-action:none;
 background:linear-gradient(180deg,#7ec8e3 0%,#bfe3f2 55%,#8a6f4d 56%,#6e573c 100%)}
-#subpreview.vert{aspect-ratio:9/16;max-width:300px;margin:0 auto}
+#subpreview.vert{width:118px;aspect-ratio:9/16}
 #subtext{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;
-font-weight:800;text-shadow:2px 2px 0 #000,-2px 2px 0 #000,2px -2px 0 #000,
--2px -2px 0 #000;cursor:grab;user-select:none;padding:4px 8px}
+font-weight:800;text-shadow:1.5px 1.5px 0 #000,-1.5px 1.5px 0 #000,
+1.5px -1.5px 0 #000,-1.5px -1.5px 0 #000;cursor:grab;user-select:none;
+padding:2px 4px}
 #subtext:active{cursor:grabbing}
 input[type=color]{width:52px;height:38px;border:1px solid var(--line);
 border-radius:8px;background:#12141a;padding:2px;cursor:pointer}
@@ -439,8 +451,10 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 <main>
 <section>
   <div class="card"><h2>Niche / Template</h2>
+    <div class="tplrow"><div class="tplmain">
     <div class="packs" id="packs"></div>
     <div class="hint" id="packhint"></div>
+    </div><div class="tplratio">
     <label>Ratio</label>
     <div class="radio" id="ratio">
       <label><input type="radio" name="ratio" value="16:9" checked>
@@ -448,33 +462,13 @@ input[type=range]{width:100%;accent-color:var(--acc)}
       <label><input type="radio" name="ratio" value="9:16">
         <span><b>9:16</b><br><small>Shorts / Reels</small></span></label>
     </div>
+    </div></div>
   </div>
   <div class="card"><h2>1 · Script</h2>
     <textarea id="script" spellcheck="false"></textarea>
     <div id="analyze"></div>
   </div>
-  <div class="card"><h2>2 · Subtitle text</h2>
-    <label style="color:var(--ink);font-size:14px">
-      <input type="checkbox" id="subenabled" checked>
-      <b>Subtitle / text animation</b> — word-by-word narration text
-      <span class="hint">(off = no narration text; speech/thought
-      bubbles still show)</span></label>
-    <div id="subcontrols">
-      <label>Drag the text to position it on the video</label>
-      <div id="subpreview"><div id="subtext">She missed <span id="subhl">this</span>.</div></div>
-      <div class="hint" id="subpos"></div>
-      <div class="row">
-        <div><label>Text colour</label>
-          <input type="color" id="textcolor" value="#ffffff"></div>
-        <div><label>Spoken-word colour</label>
-          <input type="color" id="hlcolor" value="#ffd500"></div>
-        <div><label>Font</label><select id="subfont"></select></div>
-        <div><label>Size <span id="subsizeval"></span></label>
-          <input type="range" id="subsize" min="36" max="84" value="58"></div>
-      </div>
-    </div>
-  </div>
-  <div class="card"><h2>3 · Voice</h2>
+  <div class="card"><h2>2 · Voice</h2>
     <div class="radio" id="voicemode">
       <label><input type="radio" name="vm" value="auto" checked>
         <span><b>Auto voice</b><br><small>tool generates it</small></span></label>
@@ -484,9 +478,9 @@ input[type=range]{width:100%;accent-color:var(--acc)}
     <div id="autovoice" style="margin-top:12px">
       <div class="radio" id="backend">
         <label><input type="radio" name="be" value="auto" checked> Auto</label>
-        <label><input type="radio" name="be" value="elevenlabs"> ElevenLabs API (fast)</label>
-        <label><input type="radio" name="be" value="moss"> MOSS clone (free, ~30 min/episode)</label>
-        <label><input type="radio" name="be" value="chatterbox"> Chatterbox clone (free, slow fallback)</label>
+        <label><input type="radio" name="be" value="elevenlabs"> ElevenLabs (fast)</label>
+        <label><input type="radio" name="be" value="moss"> MOSS clone (free)</label>
+        <label><input type="radio" name="be" value="chatterbox"> Chatterbox (slow fallback)</label>
       </div>
       <div class="hint" id="voicehint"></div>
       <div style="margin-top:12px">
@@ -553,6 +547,28 @@ input[type=range]{width:100%;accent-color:var(--acc)}
     <div id="dl"></div>
     <div class="hint" id="report"></div>
   </div>
+  <div class="card"><h2>Subtitle text</h2>
+    <label style="color:var(--ink);font-size:14px;margin-top:0">
+      <input type="checkbox" id="subenabled" checked>
+      <b>Subtitle / text animation</b> — word-by-word narration text
+      <span class="hint">(off = no narration text; bubbles still
+      show)</span></label>
+    <div id="subcontrols"><div class="subrow">
+      <div>
+        <div id="subpreview"><div id="subtext">She missed <span id="subhl">this</span>.</div></div>
+        <div class="hint" id="subpos" style="max-width:250px"></div>
+      </div>
+      <div class="subgrid">
+        <div><label>Text colour</label>
+          <input type="color" id="textcolor" value="#ffffff"></div>
+        <div><label>Spoken-word colour</label>
+          <input type="color" id="hlcolor" value="#ffd500"></div>
+        <div><label>Font</label><select id="subfont"></select></div>
+        <div><label>Size <span id="subsizeval"></span></label>
+          <input type="range" id="subsize" min="36" max="84" value="58"></div>
+      </div>
+    </div></div>
+  </div>
 </section>
 </main>
 <script>
@@ -574,7 +590,9 @@ function drawSubPreview(){
   tx.style.left=subX+'%'; tx.style.top=subY+'%';
   tx.style.color=$('textcolor').value;
   $('subhl').style.color=$('hlcolor').value;
-  tx.style.fontSize=Math.max(13, $('subsize').value*0.42)+'px';
+  const pw=pv.clientWidth||250;
+  tx.style.fontSize=Math.min(20,Math.max(9,
+    $('subsize').value*pw/(ratio()==='9:16'?1080:1920)*1.8))+'px';
   tx.style.fontFamily={dejavu:"'DejaVu Sans',Arial,sans-serif",
     liberation:"Arial,'Liberation Sans',sans-serif",
     noto:"'Segoe UI','Noto Sans',sans-serif",
@@ -582,7 +600,7 @@ function drawSubPreview(){
     mono:"Consolas,'DejaVu Sans Mono',monospace"}[$('subfont').value]||'sans-serif';
   $('subsizeval').textContent='('+$('subsize').value+')';
   $('subpos').textContent='Position: '+Math.round(subX)+'% across, '+
-    Math.round(subY)+'% down — drag to move (works for 16:9 and 9:16).';
+    Math.round(subY)+'% down — drag the text to move it.';
   $('subcontrols').style.opacity=$('subenabled').checked?'1':'0.45';
 }
 (function(){ const pv=$('subpreview'); let drag=false;
