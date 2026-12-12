@@ -102,6 +102,9 @@ def cmd_build(args, progress=_progress, cfg_overrides=None):
         cfg.setdefault("b1", {})["scene_art"] = args.scene_art
     if getattr(args, "transition", None):
         cfg.setdefault("render", {})["transition"] = args.transition
+    for _flag in ("cards", "slide", "overlays"):
+        if getattr(args, _flag, None):
+            cfg.setdefault("render", {})[_flag] = True
     language = voice.resolve_language(
         cfg, getattr(args, "language", None),
         " ".join(l.text for l in lines))
@@ -301,8 +304,16 @@ def main():
                    help="uploaded voice file (one full-episode track) "
                         "instead of generated voice")
     b.add_argument("--transition", choices=["slide", "fade", "cut"],
-                   help="Family Drama shot transition (default slide; "
-                        "cut = hard cuts)")
+                   help="Family Drama shot transition (default cut = "
+                        "original hard cuts)")
+    b.add_argument("--cards", action="store_true",
+                   help="opt-in: info cards at narration beats "
+                        "(off by default, original style)")
+    b.add_argument("--slide", action="store_true",
+                   help="opt-in: slide repositioning by narration "
+                        "(off by default)")
+    b.add_argument("--overlays", action="store_true",
+                   help="opt-in: symbolic overlay icons (off by default)")
     b.add_argument("--scene-art", choices=["ai", "library", "auto"],
                    help="B1 scene art: ai = free Cloudflare FLUX scenes "
                         "per line (key in config.json cloudflare.*), "

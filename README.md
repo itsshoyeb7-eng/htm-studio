@@ -118,18 +118,24 @@ options stay hidden in the backend):
   scenes, shots, lines, words and the **estimated length** (from the
   script + voice pace). There is deliberately **no duration setting**:
   video length comes from the script + voice automatically.
-- **Subtitle text** — on/off toggle for caption chunks (off = no
-  narration text burned in; speech/thought bubbles still show). A
+- **Subtitle text** — on/off toggle. Family Drama default is the
+  HalfTheMan reference style: stills + slow zoom/pan, wide/close
+  framing changes, hard cuts, subtle facial expressions/blinking/
+  mouth sync, cinematic warm sets, and **small italic white
+  subtitles** (soft shadow, no background, no rule). Info cards,
+  slide repositioning, overlays and dialogue bubbles are opt-in
+  backend options, off by default. When enabled, a
   short chunk appears as one **bold plain line in the bundled
   Fredoka SemiBold animation font** (`assets/fonts/`, SIL OFL 1.1),
   pops/fades/slides up gently with its spoken words — **no
-  background wash/pill, no underline/rule**, no one-word karaoke;
-  only a soft light halo keeps it readable over sets.
+  background wash/pill, no underline/rule**, no one-word karaoke.
+  Big **white letters with a strong black outline + soft shadow**
+  keep it readable over the lightest wall and darkest night set.
   **Drag-to-position preview** (position stored as % of frame,
   works for 16:9 and 9:16), text colour, font selector and size
-  slider. Default: bottom-centre, bold Fredoka ink. CLI:
-  `--no-text --text-x 50 --text-y 10 --text-color #25231f
-  --highlight-color #ec4338 --font serif --font-size 48`.
+  slider. Default: bottom-centre, bold Fredoka white, 64px. CLI:
+  `--no-text --text-x 50 --text-y 10 --text-color #ffffff
+  --highlight-color #ec4338 --font fredoka --font-size 64`.
 - **Voice select** — two choices: **Auto voice** (the tool generates
   it: ElevenLabs API / free MOSS clone / Chatterbox fallback) or
   **Add my voice** (upload one
@@ -391,8 +397,10 @@ words, narration-text style, end-card style, sample script and default
 narrator. The dashboard switcher and `--pack <id>` select it; the
 default comes from `config.json` → `template.pack`, else the built-in
 **Animated Family Drama** pack (HalfTheMan format with the 2026-12-12
-visual upgrade: B1 caption design, info cards, smooth sets, prettier
-straight characters, narration-beat slide animation).
+visual upgrade: B1 caption design, info cards, rich multi-tone
+sets (per-room wall hues, wallpaper, decor, light/shadow, vignette —
+never one flat colour), prettier straight characters, narration-beat
+slide animation).
 
 > **Rule (Shoyeb): templates are never invented.** Only templates we
 > have already built **and Shoyeb approved as good** go into the

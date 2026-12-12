@@ -20,17 +20,21 @@
   "tail": 0.8,
   "width": 1920,
   "ratio": "16:9",
-  "transition": "slide"
+  "transition": "cut",
+    "cards": false,
+    "slide": false,
+    "overlays": false,
+    "bubbles": false
  },
  "text": {
   "enabled": true,
-  "font_size": 48,
-  "words_per_phrase": 7,
+  "font_size": 36,
+  "words_per_phrase": 6,
   "x_pct": 50.0,
-  "y_pct": 91.5,
-  "text_color": "#25231f",
+  "y_pct": 94.2,
+  "text_color": "#ffffff",
   "spoken_color": "#ec4338",
-  "font": "dejavu"
+  "font": "italic"
  },
  "voice": {
   "backend": "auto",
