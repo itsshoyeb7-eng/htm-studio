@@ -16,6 +16,7 @@ is chosen and configured.
 """
 import json
 import os
+import subprocess
 import threading
 import time
 import uuid
@@ -43,6 +44,31 @@ def _load_cli():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
+
+
+def _save_ref_voice(info):
+    """Store an uploaded voice sample as the local clone reference.
+
+    The free MOSS/Chatterbox clones need a short sample of the voice
+    to copy. It lives only as ref.wav in the tool folder on this
+    machine (git-ignored, never committed or uploaded anywhere).
+    Only the first 30 seconds are kept — that is all a clone needs,
+    so a full-episode voice file works as the sample too.
+    """
+    src = info["path"]
+    dest = os.path.join(TOOL_DIR, "ref.wav")
+    tmp = dest + ".tmp.wav"
+    r = subprocess.run(
+        ["ffmpeg", "-y", "-v", "error", "-i", src, "-t", "30",
+         "-ac", "1", "-ar", "24000", "-c:a", "pcm_s16le", tmp],
+        capture_output=True, text=True)
+    if r.returncode != 0 or not os.path.exists(tmp):
+        raise ValueError("could not read that voice sample — "
+                         "try an mp3 or wav file")
+    os.replace(tmp, dest)
+    return dict(filename=info["filename"],
+                duration_secs=min(info["duration_secs"], 30),
+                ref_ready=True)
 
 
 def api_info(pack_id=None):
@@ -204,7 +230,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path = urlparse(self.path).path
         length = int(self.headers.get("Content-Length") or 0)
-        if path == "/api/upload-voice":
+        if path in ("/api/upload-voice", "/api/upload-ref-voice"):
             if length > voice_upload.MAX_UPLOAD_BYTES:
                 return self._send(400, dict(
                     error="voice file too large (max 300 MB)"))
@@ -212,6 +238,8 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 info = voice_upload.save_upload(
                     data, self.headers.get("X-Filename") or "voice.mp3")
+                if path == "/api/upload-ref-voice":
+                    info = _save_ref_voice(info)
             except ValueError as e:
                 return self._send(400, dict(error=str(e)))
             info.pop("path", None)
@@ -461,6 +489,14 @@ input[type=range]{width:100%;accent-color:var(--acc)}
         <label><input type="radio" name="be" value="chatterbox"> Chatterbox clone (free, slow fallback)</label>
       </div>
       <div class="hint" id="voicehint"></div>
+      <div style="margin-top:12px">
+        <label for="reffile">Your voice sample — for the free clone
+          (10–30 seconds of English speech; a full voice file works
+          too, only the first 30 seconds are kept)</label>
+        <input type="file" id="reffile"
+               accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.opus,.flac,.webm">
+        <div class="hint" id="refhint"></div>
+      </div>
     </div>
     <div id="uploadvoice" style="margin-top:12px" hidden>
       <label for="voicefile">Your voice file — one full-episode audio
@@ -593,6 +629,9 @@ async function loadInfo(packId){
   $('voicehint').textContent = s.elevenlabs.ready
     ? 'ElevenLabs is configured — voice generates in seconds per line.'
     : 'Auto uses the free MOSS clone (~30 min voice per episode; model ~728 MB downloads on first use, peak RAM ~4.8 GB). ElevenLabs key/voice ID not configured yet.';
+  $('refhint').textContent = (s.moss&&s.moss.ready)
+    ? '✓ Voice sample saved on this computer — the free clone is ready. Upload a new one anytime to replace it.'
+    : '⚠ No voice sample yet — upload one above, or the free clone cannot generate your voice.';
   // load the pack's sample script only if the box still holds the
   // previous pack's sample (never clobber a script being edited)
   if(!$('script').value || $('script').value===prevSample)
@@ -646,6 +685,22 @@ $('voicefile').addEventListener('change',async()=>{
       info.duration_secs+'s — ready, the video will sync to this voice.';
   }catch(e){
     $('uploadhint').textContent='⚠ '+e.message;
+  }
+});
+$('reffile').addEventListener('change',async()=>{
+  const f=$('reffile').files[0];
+  if(!f) return;
+  $('refhint').textContent='Saving '+f.name+' …';
+  try{
+    const r=await fetch('/api/upload-ref-voice',{method:'POST',
+      headers:{'X-Filename':f.name},body:f});
+    const info=await r.json();
+    if(!r.ok) throw new Error(info.error||('HTTP '+r.status));
+    $('refhint').textContent='✓ Voice sample saved ('+info.duration_secs+
+      's) — the free clone will now speak in this voice.';
+    await loadInfo(currentPack);
+  }catch(e){
+    $('refhint').textContent='⚠ '+e.message;
   }
 });
 async function selectPack(id){
