@@ -13,10 +13,6 @@ from PIL import Image, ImageDraw, ImageFont
 from . import fonts
 from .rig import W, H, INK
 
-# Kept for compatibility; fonts.load_font() is the entry point.
-FONT_PATH = fonts.font_path()
-FONT_OBLIQUE = fonts.font_path(oblique=True)
-
 DEFAULT_SETTINGS = dict(
     enabled=True, font_size=58, max_width=1520, words_per_phrase=8,
     spoken_color=(255, 213, 0), text_color=(255, 255, 255),
@@ -200,12 +196,12 @@ _bubble_font = None
 
 
 def _font_bubble(size=40):
+    # Via fonts.load_font: cross-platform candidates with fallback,
+    # never raises. (Hardcoded Linux paths here crashed Windows builds
+    # with "OSError: cannot open resource" on the first bubble.)
     global _bubble_font
     if _bubble_font is None:
-        try:
-            _bubble_font = ImageFont.truetype(FONT_OBLIQUE, size)
-        except Exception:
-            _bubble_font = ImageFont.truetype(FONT_PATH, size)
+        _bubble_font = fonts.load_font(size, oblique=True)
     return _bubble_font
 
 

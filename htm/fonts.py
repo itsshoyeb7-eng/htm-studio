@@ -6,17 +6,22 @@ next candidate (then PIL's default) when a font is missing — e.g. on
 Shoyeb's Windows PC "DejaVu" falls back to Arial Bold, "Serif" to
 Georgia/Times, etc. Env overrides: HTM_FONT_BOLD / HTM_FONT_OBLIQUE.
 """
+import logging
 import os
 
 from PIL import ImageFont
+
+log = logging.getLogger(__name__)
 
 # id -> (label, [candidate paths/names in preference order])
 FONT_FAMILIES = {
     "dejavu": ("DejaVu Sans Bold (default)", [
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
         r"C:\Windows\Fonts\arialbd.ttf",
+        r"C:\Windows\Fonts\segoeuib.ttf",
+        r"C:\Windows\Fonts\arial.ttf",
         "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
-        "DejaVuSans-Bold.ttf", "arialbd.ttf"]),
+        "DejaVuSans-Bold.ttf", "arialbd.ttf", "arial.ttf"]),
     "liberation": ("Liberation / Arial Bold", [
         "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
         r"C:\Windows\Fonts\arialbd.ttf",
@@ -64,6 +69,8 @@ def _candidates(family=None, oblique=False):
         yield os.path.expandvars(os.path.expanduser(configured))
     if oblique:
         yield from _OBLIQUE_CANDIDATES
+        # no oblique face on this machine -> regular bold beats PIL default
+        yield from FONT_FAMILIES[DEFAULT_FONT][1]
     else:
         fam = FONT_FAMILIES.get(family or DEFAULT_FONT,
                                 FONT_FAMILIES[DEFAULT_FONT])
@@ -83,15 +90,48 @@ def font_path(family=None, oblique=False):
     return None
 
 
-def load_font(size, family=None, oblique=False):
-    """Load a bold font at `size`; never raises for a missing family."""
+_resolved = {}
+
+
+def _resolve(family=None, oblique=False):
+    """First candidate that actually loads, or None (PIL default).
+
+    Cached per (family, oblique); logs the chosen font once so a build
+    log shows exactly which font rendered the text on this machine.
+    """
+    key = (family or DEFAULT_FONT, bool(oblique))
+    if key in _resolved:
+        return _resolved[key]
+    chosen = None
     for candidate in _candidates(family, oblique):
         if os.path.isabs(candidate) and not os.path.exists(candidate):
             continue
         try:
-            return ImageFont.truetype(candidate, size)
+            ImageFont.truetype(candidate, 12)
         except (OSError, IOError):
             continue
+        chosen = candidate
+        break
+    _resolved[key] = chosen
+    log.info("font %s%s -> %s", key[0],
+             " (oblique)" if oblique else "",
+             chosen or "PIL default bitmap font")
+    return chosen
+
+
+def load_font(size, family=None, oblique=False):
+    """Load a bold font at `size`; never raises for a missing family.
+
+    Fallback chain: configured/env font -> OS candidates (Windows
+    Arial/Segoe, Linux DejaVu/Liberation, macOS Arial) -> PIL default.
+    A missing font file must never crash a build.
+    """
+    candidate = _resolve(family, oblique)
+    if candidate is not None:
+        try:
+            return ImageFont.truetype(candidate, size)
+        except (OSError, IOError):
+            pass
     try:
         return ImageFont.load_default(size=size)
     except TypeError:

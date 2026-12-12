@@ -12,8 +12,7 @@ tod = time of day: morning | day | afternoon | evening | night
 """
 from PIL import Image, ImageDraw
 
-from . import rig
-from .fonts import load_font
+from . import fonts, rig
 from .rig import (W, H, WALL, FLOOR, BASEBOARD, INK, WOOD, WOOD_D, RUG,
                   SKIN, PANTS_D, WHITE_SHIRT, chair, hand, shadow)
 
@@ -421,7 +420,7 @@ class CoffeeShop(Template):
         d.rounded_rectangle([1240, 110, 1820, 380], radius=14,
                             fill=(52, 58, 64), outline=INK, width=3)
         d.text((1530, 160), "COFFEE", fill=(255, 226, 160), anchor="mm",
-               font=load_font(54))
+               font=fonts.load_font(54))
         for i, lw in enumerate((420, 340, 460, 300)):
             d.rectangle([1300, 215 + i * 42, 1300 + lw, 233 + i * 42],
                         fill=(220, 226, 232))
@@ -686,7 +685,7 @@ def _v_backdrop(d, template_name, tod):
         d.rounded_rectangle([430, 100, 1010, 400], radius=14,
                             fill=(52, 58, 64), outline=INK, width=3)
         d.text((720, 165), "COFFEE", fill=(255, 226, 160), anchor="mm",
-               font=load_font(54))
+               font=fonts.load_font(54))
         for i, lw in enumerate((420, 340, 460, 300)):
             d.rectangle([480, 225 + i * 42, 480 + lw, 243 + i * 42],
                         fill=(220, 226, 232))
