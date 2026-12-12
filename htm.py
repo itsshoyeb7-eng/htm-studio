@@ -27,7 +27,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from htm import fonts, packs, render, scenes, script_parse, voice, voice_upload  # noqa: E402
+from htm import b1_ai_art, fonts, packs, render, scenes, script_parse, voice, voice_upload  # noqa: E402
 
 TOOL_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -98,9 +98,16 @@ def cmd_build(args, progress=_progress, cfg_overrides=None):
         lines = [l for l in lines if l.scene_no in wanted]
         if not lines:
             raise SystemExit(f"no lines found for scene(s) {wanted}")
+    if getattr(args, "scene_art", None):
+        cfg.setdefault("b1", {})["scene_art"] = args.scene_art
     language = voice.resolve_language(
         cfg, getattr(args, "language", None),
         " ".join(l.text for l in lines))
+    if getattr(pack, "renderer", "family") == "b1":
+        warn = b1_ai_art.quota_warning(
+            len(lines), b1_ai_art.resolve_mode(cfg))
+        if warn:
+            print(warn)
     report = dict(script=args.script, title=parsed["title"],
                   language=language,
                   pack=pack.id, pack_name=pack.name, niche=pack.niche,
@@ -141,6 +148,8 @@ def cmd_build(args, progress=_progress, cfg_overrides=None):
                                      uploaded=uploaded,
                                      language=language)
     report["stages"]["timings_secs"] = round(trep["timings_secs"], 2)
+    if tl.get("b1"):
+        report["scene_art"] = tl["b1"].get("art_stats")
     report["duration_secs"] = round(tl["total"], 2)
     report["shots"] = len(tl["shots"])
 
@@ -286,6 +295,12 @@ def main():
     b.add_argument("--voice-file",
                    help="uploaded voice file (one full-episode track) "
                         "instead of generated voice")
+    b.add_argument("--scene-art", choices=["ai", "library", "auto"],
+                   help="B1 scene art: ai = free Cloudflare FLUX scenes "
+                        "per line (key in config.json cloudflare.*), "
+                        "library = bundled 72 scenes (offline), auto = "
+                        "AI when key configured, library fallback "
+                        "(default: config b1.scene_art, else auto)")
 
     p = sub.add_parser("parse", help="dry-run parse report")
     p.add_argument("script")

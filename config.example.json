@@ -45,5 +45,17 @@
   "ref_wav": "",
   "model_dir": "models/moss",
   "threads": 2
+ },
+ "b1": {
+  "scene_art": "auto",
+  "seed": 42
+ },
+ "cloudflare": {
+  "account_id": "",
+  "account_id_env": "CLOUDFLARE_ACCOUNT_ID",
+  "api_token": "",
+  "api_token_env": "CLOUDFLARE_API_TOKEN",
+  "model": "@cf/black-forest-labs/flux-1-schnell",
+  "steps": 4
  }
 }

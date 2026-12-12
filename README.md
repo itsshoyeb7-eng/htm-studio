@@ -291,12 +291,33 @@ with a pop at its spoken word**, the actor settles then steps
 forward at clause beats, and doodle marks (✦ ♥ ? ☂ …) pop in
 staggered at beats. Motion is beat-driven entrances only — never
 continuous wobble.
-Scene art comes from the bundled **B1 art library**
-(`assets/b1-art/`, 72 illustrations): the original builds' own
-AI-drawn scene art plus new scenes in the identical style, picked
-per line by keyword/emotion (EN/JA/BN/ES). Override per line with
-`[B1: headline | sub | card | icon]` or add `art=<id>` in the
-override fields; ids are in `assets/b1-art/manifest.json`.
+Scene art has three modes (dashboard **B1 scene art** toggle, CLI
+`--scene-art`, config `b1.scene_art`; default **auto**):
+
+- **AI generate (free key)** — every line gets a freshly generated
+  scene in the B1 style via **Cloudflare Workers AI** (FLUX.1
+  schnell, free tier ~10,000 neurons/day ≈ 170 images/day, no
+  card), so **any script** gets its own scenes — no library limit.
+  One-time setup: dash.cloudflare.com → AI → Workers AI → Use REST
+  API → Create token (Workers AI Read + Edit), then paste the
+  Account ID + token into Advanced in the dashboard. The key lives
+  only in the local git-ignored `config.json` on your PC — never
+  paste it in chat. Generated scenes cache under `cache/b1-ai-art/`
+  (re-renders cost no quota); a fixed seed (`b1.seed`) keeps the
+  character consistent across an episode.
+- **Library (offline)** — the bundled **B1 art library**
+  (`assets/b1-art/`, 72 illustrations): the original builds' own
+  AI-drawn scene art plus new scenes in the identical style, picked
+  per line by keyword/emotion (EN/JA/BN/ES).
+- **Auto** — AI first when a key is configured, library fallback
+  per line on any API failure (quota/503/timeout/auth), so a build
+  never fails because the art API is down. Without a key, Auto is
+  library mode. The build log/report states how many scenes were
+  AI vs library.
+
+Override per line with `[B1: headline | sub | card | icon]` or add
+`art=<id>` in the override fields; ids are in
+`assets/b1-art/manifest.json`.
 
 Script: plain numbered lines work (original B1 style), or
 `[NARRATION]` lines with an optional override before a line:
