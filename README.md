@@ -291,9 +291,12 @@ with a pop at its spoken word**, the actor settles then steps
 forward at clause beats, and doodle marks (✦ ♥ ? ☂ …) pop in
 staggered at beats. Motion is beat-driven entrances only — never
 continuous wobble.
-The original builds used a fresh AI actor illustration per scene; the
-tool code-draws the stickman in the same grammar (layout/card/text/
-motion are the proven ones).
+Scene art comes from the bundled **B1 art library**
+(`assets/b1-art/`, 72 illustrations): the original builds' own
+AI-drawn scene art plus new scenes in the identical style, picked
+per line by keyword/emotion (EN/JA/BN/ES). Override per line with
+`[B1: headline | sub | card | icon]` or add `art=<id>` in the
+override fields; ids are in `assets/b1-art/manifest.json`.
 
 Script: plain numbered lines work (original B1 style), or
 `[NARRATION]` lines with an optional override before a line:
@@ -424,7 +427,8 @@ uploads/                uploaded voice files (dashboard Add-my-voice)
 htm/moss_worker.py      MOSS clone batch worker (sequential, ~4.8 GB RAM)
 htm/moss_runtime/       vendored MOSS-TTS-Nano ONNX runtime (Apache-2.0)
 htm/fonts.py            cross-platform subtitle font families
-htm/b1.py               B1 Stickman pack renderer (headline/card/actor/caption)
+htm/b1.py               B1 Stickman pack renderer (headline/card/scene art/caption)
+assets/b1-art/          B1 scene-art library (72 illustrations + manifest.json)
 htm/moss_worker.py      MOSS clone batch worker (sequential, ~4.8 GB RAM)
 htm/moss_runtime/       vendored MOSS-TTS-Nano ONNX runtime (Apache-2.0)
 htm/fonts.py            cross-platform subtitle font families
