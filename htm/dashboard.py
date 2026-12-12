@@ -1,0 +1,627 @@
+"""Local web dashboard for the HTM tool — front-end to the same backend.
+
+Top of the page is the niche/template switcher: pick a template pack
+(e.g. "Animated Family Drama"), paste any script, select a voice,
+press Generate — the video is made in that pack's template.
+
+    python3 htm.py serve            # http://127.0.0.1:8765
+
+Single page, localhost only, no accounts. Exposes the real backend:
+script input, voice backend + config status (booleans only, never
+secrets), voice-cache status, scene templates, characters/poses,
+expression presets, text-animation settings, render settings, Generate,
+live per-stage progress, video preview and download. The only external
+call the whole tool ever makes is the ElevenLabs API when that backend
+is chosen and configured.
+"""
+import json
+import os
+import threading
+import time
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from types import SimpleNamespace
+from urllib.parse import parse_qs, urlparse
+
+from . import packs, script_parse, voice, voice_upload
+
+TOOL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+JOBS_DIR = os.path.join(TOOL_DIR, "jobs")
+_jobs = {}
+_jobs_lock = threading.Lock()
+
+# The preloaded script comes from the selected pack
+# (packs.FAMILY_DRAMA_SAMPLE for the built-in pack).
+SAMPLE_SCRIPT = packs.FAMILY_DRAMA_SAMPLE
+
+
+def _load_cli():
+    """Load htm.py (CLI) as a module — distinct from the htm package."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "htm_cli", os.path.join(TOOL_DIR, "htm.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def api_info(pack_id=None):
+    cfg = voice.load_config()
+    pack = packs.get_pack(pack_id, cfg=cfg)
+    detail = pack.detail()
+    return dict(
+        packs=[p.summary() for p in packs.list_packs()],
+        pack=detail,
+        pack_errors=packs.pack_errors(),
+        status=voice.config_status(cfg),
+        defaults=dict(render=cfg["render"], text=detail["text_style"],
+                      backend=cfg["voice"].get("backend", "auto")),
+        # selected pack's parts (reference panels)
+        templates=detail["templates"],
+        characters=detail["characters"],
+        poses=detail["poses"],
+        expressions=detail["expressions"],
+        sample_script=detail["sample_script"],
+    )
+
+
+def analyze(script_text, backend_req=None, pack_id=None,
+            voice_mode=None):
+    cfg = voice.load_config()
+    pack = packs.get_pack(pack_id, cfg=cfg)
+    parsed = script_parse.parse_script(script_text, pack=pack)
+    lines = parsed["lines"]
+    words = sum(len(l.text.split()) for l in lines)
+    est_secs = round(words / 3.7 + len(lines) * 0.35, 1)
+    if voice_mode == "upload":
+        return dict(pack=pack.id, pack_name=pack.name,
+                    title=parsed["title"], scenes=parsed["scenes"],
+                    lines=len(lines), words=words,
+                    est_duration_secs=est_secs,
+                    shots=len({l.shot_id for l in lines}),
+                    backend="uploaded", voice_cached=len(lines),
+                    voice_to_generate=0)
+    try:
+        backend = voice.resolve_backend(cfg, backend_req)
+    except RuntimeError as e:
+        return dict(error=str(e), lines=len(lines))
+    vid = voice.voice_id_for(cfg, backend)
+    cached = 0
+    for ln in lines:
+        wav, _ = voice.cache_paths(voice.cache_key(backend, vid, ln.text))
+        if os.path.exists(wav):
+            cached += 1
+    return dict(pack=pack.id, pack_name=pack.name,
+                title=parsed["title"], scenes=parsed["scenes"],
+                lines=len(lines), words=words,
+                est_duration_secs=est_secs,
+                shots=len({l.shot_id for l in lines}),
+                backend=backend, voice_cached=cached,
+                voice_to_generate=len(lines) - cached)
+
+
+def _run_job(job_id, payload):
+    job = _jobs[job_id]
+
+    def progress(stage, done, total, message):
+        with _jobs_lock:
+            job["stages"][stage] = dict(done=done, total=total)
+            job["log"].append(f"[{stage}] {message}")
+            job["log"] = job["log"][-80:]
+
+    try:
+        os.makedirs(os.path.join(JOBS_DIR, job_id), exist_ok=True)
+        script_path = os.path.join(JOBS_DIR, job_id, "script.md")
+        out_path = os.path.join(JOBS_DIR, job_id, "episode.mp4")
+        with open(script_path, "w") as f:
+            f.write(payload["script"])
+        cli = _load_cli()
+        args = SimpleNamespace(
+            script=script_path, out=out_path,
+            scene=payload.get("scene") or None,
+            voice=payload.get("backend") or None,
+            pack=payload.get("pack") or None,
+            ratio=payload.get("ratio") or None,
+            voice_file=(voice_upload.upload_path(
+                payload.get("voice_upload_id"))
+                if payload.get("voice_mode") == "upload" else None),
+            no_verify=bool(payload.get("no_verify")),
+            jobs=int(payload.get("jobs") or 4), config=None)
+        overrides = {}
+        if payload.get("text"):
+            overrides["text"] = payload["text"]
+        if payload.get("render"):
+            overrides["render"] = payload["render"]
+        report = cli.cmd_build(args, progress=progress,
+                               cfg_overrides=overrides or None)
+        with _jobs_lock:
+            job["status"] = "done"
+            job["report"] = report
+            job["output_url"] = f"/output/{job_id}/episode.mp4"
+    except Exception as e:
+        with _jobs_lock:
+            job["status"] = "error"
+            job["error"] = f"{type(e).__name__}: {e}"
+            job["log"].append(f"ERROR: {e}")
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def _send(self, code, body, ctype="application/json"):
+        if isinstance(body, (dict, list)):
+            body = json.dumps(body).encode()
+        elif isinstance(body, str):
+            body = body.encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        parsed_url = urlparse(self.path)
+        path = parsed_url.path
+        query = parse_qs(parsed_url.query)
+        pack_id = (query.get("pack") or [None])[0]
+        if path == "/":
+            return self._send(200, PAGE_HTML, "text/html; charset=utf-8")
+        if path == "/api/info":
+            try:
+                return self._send(200, api_info(pack_id))
+            except ValueError as e:
+                return self._send(400, dict(error=str(e)))
+        if path == "/templates.png":
+            try:
+                sheet = self._contact_sheet(pack_id)
+            except ValueError as e:
+                return self._send(400, dict(error=str(e)))
+            return self._serve_file(sheet, "image/png")
+        if path.startswith("/api/job/"):
+            job = _jobs.get(path.split("/")[-1])
+            if not job:
+                return self._send(404, dict(error="unknown job"))
+            with _jobs_lock:
+                return self._send(200, json.loads(json.dumps(job)))
+        if path.startswith("/output/"):
+            parts = path.split("/")
+            fpath = os.path.join(JOBS_DIR, parts[2], parts[3])
+            if os.path.exists(fpath):
+                return self._serve_file(fpath, "video/mp4")
+            return self._send(404, dict(error="not found"))
+        return self._send(404, dict(error="not found"))
+
+    def do_POST(self):
+        path = urlparse(self.path).path
+        length = int(self.headers.get("Content-Length") or 0)
+        if path == "/api/upload-voice":
+            if length > voice_upload.MAX_UPLOAD_BYTES:
+                return self._send(400, dict(
+                    error="voice file too large (max 300 MB)"))
+            data = self.rfile.read(length) if length else b""
+            try:
+                info = voice_upload.save_upload(
+                    data, self.headers.get("X-Filename") or "voice.mp3")
+            except ValueError as e:
+                return self._send(400, dict(error=str(e)))
+            info.pop("path", None)
+            return self._send(200, info)
+        try:
+            payload = json.loads(self.rfile.read(length) or b"{}")
+        except Exception:
+            return self._send(400, dict(error="bad json"))
+        if path == "/api/analyze":
+            try:
+                return self._send(200, analyze(payload.get("script", ""),
+                                               payload.get("backend"),
+                                               payload.get("pack"),
+                                               payload.get("voice_mode")))
+            except ValueError as e:
+                return self._send(400, dict(error=str(e)))
+        if path == "/api/generate":
+            try:
+                packs.get_pack(payload.get("pack"),
+                               cfg=voice.load_config())
+                if payload.get("voice_mode") == "upload" and not \
+                        voice_upload.upload_path(
+                            payload.get("voice_upload_id")):
+                    raise ValueError(
+                        "Add-my-voice is selected but no voice file "
+                        "was uploaded yet")
+            except ValueError as e:
+                return self._send(400, dict(error=str(e)))
+            job_id = uuid.uuid4().hex[:10]
+            with _jobs_lock:
+                _jobs[job_id] = dict(id=job_id, status="running",
+                                     stages={}, log=[], report=None,
+                                     error=None, output_url=None,
+                                     started=time.time())
+            threading.Thread(target=_run_job, args=(job_id, payload),
+                             daemon=True).start()
+            return self._send(200, dict(job_id=job_id))
+        return self._send(404, dict(error="not found"))
+
+    def _contact_sheet(self, pack_id=None):
+        pack = packs.get_pack(pack_id, cfg=voice.load_config())
+        name = ("templates-contact-sheet.png"
+                if pack.id == packs.DEFAULT_PACK_ID
+                else f"templates-contact-sheet-{pack.id}.png")
+        out = os.path.join(TOOL_DIR, name)
+        if not os.path.exists(out):
+            _load_cli().cmd_templates(SimpleNamespace(out=out,
+                                                      pack=pack.id))
+        return out
+
+    def _serve_file(self, path, ctype):
+        size = os.path.getsize(path)
+        rng = self.headers.get("Range")
+        start, end = 0, size - 1
+        if rng and rng.startswith("bytes="):
+            a, _, b = rng[6:].partition("-")
+            start = int(a) if a else 0
+            end = int(b) if b else size - 1
+            end = min(end, size - 1)
+            self.send_response(206)
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        else:
+            self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Length", str(end - start + 1))
+        self.end_headers()
+        with open(path, "rb") as f:
+            f.seek(start)
+            remaining = end - start + 1
+            while remaining > 0:
+                chunk = f.read(min(1 << 20, remaining))
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                remaining -= len(chunk)
+
+
+def serve(host="127.0.0.1", port=8765):
+    os.makedirs(JOBS_DIR, exist_ok=True)
+    server = ThreadingHTTPServer((host, port), Handler)
+    print(f"HTM dashboard: http://{host}:{port}  (Ctrl+C to stop)")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+PAGE_HTML = r"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>HTM Studio — Family Drama Video Tool</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#14161c;--panel:#1e212b;--panel2:#262b38;--ink:#e8eaf2;--mut:#9aa3b8;
+--acc:#ffb020;--acc2:#ff7847;--ok:#3ecf8e;--bad:#ff5c5c;--line:#333a4d}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);
+font:15px/1.5 system-ui,Segoe UI,Roboto,sans-serif}
+header{display:flex;align-items:center;gap:16px;padding:14px 22px;
+background:linear-gradient(90deg,#1b1e28,#232838);border-bottom:1px solid var(--line)}
+header h1{font-size:20px;margin:0}header .sub{color:var(--mut);font-size:13px}
+.badges{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.badge{padding:4px 10px;border-radius:999px;background:var(--panel2);
+border:1px solid var(--line);font-size:12.5px}
+.badge b{color:var(--ok)}.badge .off{color:var(--bad)}
+main{display:grid;grid-template-columns:minmax(480px,1.15fr) 1fr;gap:16px;
+padding:16px 22px;max-width:1680px;margin:0 auto}
+@media(max-width:1000px){main{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+padding:16px 18px;margin-bottom:16px}
+.card h2{margin:0 0 10px;font-size:15px;letter-spacing:.04em;text-transform:uppercase;
+color:var(--acc)}
+textarea{width:100%;height:340px;background:#12141a;color:var(--ink);
+border:1px solid var(--line);border-radius:10px;padding:12px;
+font:13.5px/1.55 ui-monospace,Consolas,monospace;resize:vertical}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+select,input[type=text],input[type=number]{background:#12141a;color:var(--ink);
+border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:14px}
+.row{display:flex;gap:14px;flex-wrap:wrap}.row>div{flex:1;min-width:130px}
+.radio{display:flex;gap:8px;flex-wrap:wrap}
+.radio label{display:flex;align-items:center;gap:6px;background:var(--panel2);
+border:1px solid var(--line);border-radius:10px;padding:8px 12px;cursor:pointer;
+color:var(--ink);margin:0;font-size:14px}
+.radio input{accent-color:var(--acc)}
+.radio label small{color:var(--mut)}
+input[type=file]{background:#12141a;color:var(--ink);border:1px dashed var(--line);
+border-radius:10px;padding:12px;width:100%;font-size:14px}
+button.gen{width:100%;margin-top:16px;padding:14px;border:0;border-radius:12px;
+background:linear-gradient(90deg,var(--acc),var(--acc2));color:#1a1206;
+font-size:17px;font-weight:700;cursor:pointer}
+button.gen:disabled{opacity:.45;cursor:wait}
+a.dl{display:inline-block;margin-top:10px;padding:10px 18px;border-radius:10px;
+background:var(--ok);color:#06251a;font-weight:700;text-decoration:none}
+.bar{height:10px;background:#12141a;border-radius:6px;overflow:hidden;margin:4px 0 10px}
+.bar>div{height:100%;width:0;background:linear-gradient(90deg,var(--acc),var(--acc2));
+transition:width .4s}
+.stage{display:flex;justify-content:space-between;font-size:13px;color:var(--mut)}
+#log{background:#0e1015;border:1px solid var(--line);border-radius:10px;
+padding:10px 12px;height:150px;overflow:auto;font:12.5px ui-monospace,monospace;
+color:#c8d2e8;white-space:pre-wrap}
+video{width:100%;border-radius:12px;background:#000;aspect-ratio:16/9}
+video.vert{aspect-ratio:9/16;max-height:640px;width:auto;margin:0 auto;display:block}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{background:var(--panel2);border:1px solid var(--line);border-radius:999px;
+padding:3px 10px;font-size:12.5px;color:#cfd6ea}
+.tpl{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;font-size:13px}
+.tpl b{color:var(--ink)}.tpl span{color:var(--mut)}
+img.sheet{width:100%;border-radius:10px;border:1px solid var(--line)}
+.hint{color:var(--mut);font-size:12.5px;margin-top:6px}
+.packs{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.pack{border:2px solid var(--line);border-radius:12px;padding:12px 14px;
+background:var(--panel2);cursor:pointer;text-align:left;color:var(--ink);
+font:inherit;width:100%}
+.pack:hover{border-color:#4a5570}
+.pack.sel{border-color:var(--acc);
+background:linear-gradient(180deg,#2c2a20,#262b38);
+box-shadow:0 0 0 1px var(--acc) inset}
+.pack .niche{font-size:11.5px;letter-spacing:.09em;text-transform:uppercase;
+color:var(--acc);font-weight:700}
+.pack .pname{font-size:17px;font-weight:700;margin:2px 0 4px}
+.pack .pdesc{font-size:12.5px;color:var(--mut)}
+.pack .selmark{float:right;color:var(--acc);font-weight:700;font-size:13px}
+details.adv summary{cursor:pointer;font-size:15px;letter-spacing:.04em;
+text-transform:uppercase;color:var(--mut);font-weight:700;list-style:none}
+details.adv summary::-webkit-details-marker{display:none}
+details.adv summary::before{content:"▸ ";color:var(--acc)}
+details.adv[open] summary::before{content:"▾ "}
+details.adv .advbody{margin-top:14px}
+details.adv h3{margin:18px 0 8px;font-size:13px;letter-spacing:.04em;
+text-transform:uppercase;color:var(--acc)}
+#analyze{font-size:13.5px;color:#cfd6ea;margin-top:8px}
+</style></head><body>
+<header>
+  <div><h1>HTM Studio</h1>
+  <div class="sub" id="packsub">Script in, finished episode out</div></div>
+</header>
+<main>
+<section>
+  <div class="card"><h2>Niche / Template</h2>
+    <div class="packs" id="packs"></div>
+    <div class="hint" id="packhint"></div>
+    <label>Ratio</label>
+    <div class="radio" id="ratio">
+      <label><input type="radio" name="ratio" value="16:9" checked>
+        <span><b>16:9</b><br><small>YouTube long</small></span></label>
+      <label><input type="radio" name="ratio" value="9:16">
+        <span><b>9:16</b><br><small>Shorts / Reels</small></span></label>
+    </div>
+  </div>
+  <div class="card"><h2>1 · Script</h2>
+    <textarea id="script" spellcheck="false"></textarea>
+    <div id="analyze"></div>
+  </div>
+  <div class="card"><h2>2 · Voice</h2>
+    <div class="radio" id="voicemode">
+      <label><input type="radio" name="vm" value="auto" checked>
+        <span><b>Auto voice</b><br><small>tool generates it</small></span></label>
+      <label><input type="radio" name="vm" value="upload">
+        <span><b>Add my voice</b><br><small>upload an audio file</small></span></label>
+    </div>
+    <div id="autovoice" style="margin-top:12px">
+      <div class="radio" id="backend">
+        <label><input type="radio" name="be" value="auto" checked> Auto</label>
+        <label><input type="radio" name="be" value="elevenlabs"> ElevenLabs API (fast)</label>
+        <label><input type="radio" name="be" value="chatterbox"> Local clone (free, slow)</label>
+      </div>
+      <div class="hint" id="voicehint"></div>
+    </div>
+    <div id="uploadvoice" style="margin-top:12px" hidden>
+      <label for="voicefile">Your voice file — one full-episode audio
+        (mp3, wav, m4a, ogg, flac)</label>
+      <input type="file" id="voicefile"
+             accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.opus,.flac,.webm">
+      <div class="hint" id="uploadhint">Generate the voice anywhere
+        (e.g. ElevenLabs), upload it here, paste the script above —
+        scenes, mouth and text sync to your voice.</div>
+    </div>
+    <button class="gen" id="gen">▶ Generate video</button>
+  </div>
+  <details class="card adv" id="advanced">
+    <summary>Advanced — backend options</summary>
+    <div class="advbody">
+      <div class="badges" id="badges" style="margin:0 0 6px"></div>
+      <h3>Text animation &amp; render</h3>
+      <div class="row">
+        <div><label>Narration text</label>
+          <select id="textenabled"><option value="1">On — word by word</option>
+          <option value="0">Off</option></select></div>
+        <div><label>Text size</label><input type="number" id="fontsize" value="58" min="36" max="84"></div>
+        <div><label>Words per phrase</label><input type="number" id="wpp" value="8" min="3" max="14"></div>
+      </div>
+      <div class="row">
+        <div><label>Quality</label>
+          <select id="quality"><option value="full">Full HD</option>
+          <option value="hd">HD (smaller file)</option></select></div>
+        <div><label>FPS</label><input type="number" id="fps" value="30" min="12" max="60"></div>
+        <div><label>Quality (CRF, lower=better)</label><input type="number" id="crf" value="18" min="12" max="32"></div>
+        <div><label>Only scenes (blank = all)</label><input type="text" id="scene" placeholder="e.g. 15"></div>
+      </div>
+      <label><input type="checkbox" id="noverify"> Skip whisper verification of new voice lines</label>
+      <h3>Script format</h3>
+      <div class="hint">Format: <code>### Scene 15 — Title (evening, dining room)</code>,
+      <code>[NARRATION]</code> / <code>[DIALOGUE: Daniel]</code> / <code>[THOUGHT: Sarah]</code>,
+      emotion tags <code>{guilty}</code> <code>{Mia:tearful}</code>,
+      <code>[CAST: mia:seated-table daniel:standing-phone]</code>,
+      <code>[SHOT: hallway]</code> for a new shot mid-scene.</div>
+      <h3>Scene templates in this pack</h3>
+      <img class="sheet" src="/templates.png" alt="scene templates">
+      <div class="tpl" id="templates" style="margin-top:10px"></div>
+      <h3>Characters · poses · expressions</h3>
+      <label>Characters</label><div class="chips" id="chars"></div>
+      <label>Poses (use in [CAST: name:pose])</label><div class="chips" id="poses"></div>
+      <label>Expression presets (use as {emotion} or {Name:emotion})</label>
+      <div class="chips" id="exprs"></div>
+    </div>
+  </details>
+</section>
+<section>
+  <div class="card"><h2>Progress</h2>
+    <div id="stages"></div>
+    <div id="log">Idle. Pick a template, paste a script, press Generate.</div>
+  </div>
+  <div class="card"><h2>Preview</h2>
+    <video id="player" controls preload="metadata"></video>
+    <div id="dl"></div>
+    <div class="hint" id="report"></div>
+  </div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let INFO=null, pollTimer=null, currentPack=null, prevSample=null;
+let voiceUploadId=null, voiceUploadName=null;
+async function loadInfo(packId){
+  const url='/api/info'+(packId?('?pack='+encodeURIComponent(packId)):'');
+  INFO=await (await fetch(url)).json();
+  currentPack=INFO.pack.id;
+  $('packsub').textContent=INFO.pack.niche+' · '+INFO.pack.name+
+    ' — script in, finished episode out';
+  $('packs').innerHTML=INFO.packs.map(p=>
+    `<button class="pack${p.id===currentPack?' sel':''}" data-pack="${p.id}">`+
+    (p.id===currentPack?'<span class="selmark">✓ selected</span>':'')+
+    `<div class="niche">${p.niche}</div><div class="pname">${p.name}</div>`+
+    `<div class="pdesc">${p.description||''}</div></button>`).join('');
+  document.querySelectorAll('.pack').forEach(el=>
+    el.addEventListener('click',()=>selectPack(el.dataset.pack)));
+  $('packhint').textContent=
+    'Pick a template, paste any script, select a voice, press Generate — '+
+    'the video is made in this template.'+
+    (INFO.pack_errors&&INFO.pack_errors.length
+      ? ' ⚠ pack load errors: '+INFO.pack_errors.map(e=>e.file).join(', ')
+      : '');
+  document.querySelector('.sheet').src=
+    '/templates.png?pack='+encodeURIComponent(currentPack);
+  const s=INFO.status;
+  $('badges').innerHTML=
+    `<span class="badge">ElevenLabs: ${s.elevenlabs.ready?'<b>ready</b>':'<span class="off">not configured</span>'}</span>`+
+    `<span class="badge">Local clone: ${s.chatterbox.ready?'<b>ready</b>':'<span class="off">missing ref</span>'}</span>`+
+    `<span class="badge">Voice cache: <b>${s.cache_lines} lines</b></span>`;
+  $('voicehint').textContent = s.elevenlabs.ready
+    ? 'ElevenLabs is configured — voice generates in seconds per line.'
+    : 'ElevenLabs key/voice ID not configured yet (config.json or ELEVENLABS_API_KEY env, via the secure flow). Auto will use the local clone (free, ~30× real-time).';
+  // load the pack's sample script only if the box still holds the
+  // previous pack's sample (never clobber a script being edited)
+  if(!$('script').value || $('script').value===prevSample)
+    $('script').value=INFO.sample_script;
+  prevSample=INFO.sample_script;
+  const ts=INFO.pack.text_style||{};
+  if(ts.font_size) $('fontsize').value=ts.font_size;
+  if(ts.words_per_phrase) $('wpp').value=ts.words_per_phrase;
+  if(ts.enabled!==undefined) $('textenabled').value=ts.enabled?'1':'0';
+  $('templates').innerHTML=INFO.templates.map(t=>
+    `<div><b>${t.name}</b> <span>${t.label} — slots: ${t.slots.join(', ')||'—'}</span></div>`).join('');
+  $('chars').innerHTML=INFO.characters.map(c=>`<span class="chip">${c}</span>`).join('');
+  $('poses').innerHTML=INFO.poses.map(c=>`<span class="chip">${c}</span>`).join('');
+  $('exprs').innerHTML=INFO.expressions.map(c=>`<span class="chip">{${c}}</span>`).join('');
+  analyze();
+}
+function backend(){return document.querySelector('input[name=be]:checked').value}
+function voiceMode(){return document.querySelector('input[name=vm]:checked').value}
+function ratio(){return document.querySelector('input[name=ratio]:checked').value}
+function fmtDur(secs){
+  const m=Math.floor(secs/60), s2=Math.round(secs%60);
+  return m>0 ? (m+' min '+(s2? s2+' s':'')) : (s2+' s');
+}
+document.querySelectorAll('input[name=vm]').forEach(el=>
+  el.addEventListener('change',()=>{
+    const up=voiceMode()==='upload';
+    $('uploadvoice').hidden=!up;
+    $('autovoice').hidden=up;
+    analyze();
+  }));
+$('voicefile').addEventListener('change',async()=>{
+  const f=$('voicefile').files[0];
+  voiceUploadId=null;
+  if(!f) return;
+  $('uploadhint').textContent='Uploading '+f.name+' …';
+  try{
+    const r=await fetch('/api/upload-voice',{method:'POST',
+      headers:{'X-Filename':f.name},body:f});
+    const info=await r.json();
+    if(!r.ok) throw new Error(info.error||('HTTP '+r.status));
+    voiceUploadId=info.upload_id; voiceUploadName=info.filename;
+    $('uploadhint').textContent='✓ '+info.filename+' · '+
+      info.duration_secs+'s — ready, the video will sync to this voice.';
+  }catch(e){
+    $('uploadhint').textContent='⚠ '+e.message;
+  }
+});
+async function selectPack(id){
+  if(id===currentPack) return;
+  await loadInfo(id);
+}
+let analyzeTimer=null;
+async function analyze(){
+  const r=await (await fetch('/api/analyze',{method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({script:$('script').value,backend:backend(),pack:currentPack,voice_mode:voiceMode()})})).json();
+  $('analyze').textContent = r.error ? '⚠ '+r.error :
+    `${r.scenes.length} scene(s) · ${r.shots} shot(s) · ${r.lines} lines · ${r.words} words · `+
+    `estimated length ≈ ${fmtDur(r.est_duration_secs)} (from script + voice)`;
+}
+$('script').addEventListener('input',()=>{clearTimeout(analyzeTimer);
+  analyzeTimer=setTimeout(analyze,500)});
+document.querySelectorAll('input[name=be]').forEach(el=>
+  el.addEventListener('change',analyze));
+const STAGE_LABEL={voice:'Voice generation',verify:'Voice verification',
+  timings:'Word timings',render:'Render + encode'};
+function showJob(job){
+  const order=['voice','verify','timings','render'];
+  $('stages').innerHTML=order.map(st=>{
+    const s=job.stages[st]; if(!s) return '';
+    const pct=s.total?Math.round(100*s.done/s.total):0;
+    return `<div class="stage"><span>${STAGE_LABEL[st]||st}</span>
+      <span>${s.done}/${s.total} · ${pct}%</span></div>
+      <div class="bar"><div style="width:${pct}%"></div></div>`}).join('');
+  $('log').textContent=job.log.join('\n')||'…';
+  $('log').scrollTop=1e9;
+  if(job.status==='done'){
+    clearInterval(pollTimer); $('gen').disabled=false;
+    $('player').src=job.output_url;
+    $('player').className=(job.report&&job.report.ratio==='9:16')?'vert':'';
+    $('dl').innerHTML=`<a class="dl" href="${job.output_url}" download>⬇ Download episode.mp4</a>`;
+    const r=job.report;
+    $('report').textContent=
+      `${r.pack_name||r.pack} · ${r.duration_secs}s video · ${r.shots} shots · voice ${r.voice.backend} `+
+      (r.voice.backend==='uploaded'
+        ? `(${r.voice.file}, ${Math.round(100*r.voice.match_ratio)}% word match) · `
+        : `(${r.voice.cached} cached, ${r.voice.generated} generated) · `)+
+      `built in ${r.total_secs}s (render ${r.render_fps} fps)`;
+    loadInfo(currentPack);
+  }else if(job.status==='error'){
+    clearInterval(pollTimer); $('gen').disabled=false;
+    $('log').textContent+='\nERROR: '+job.error;
+  }
+}
+$('gen').addEventListener('click',async()=>{
+  $('gen').disabled=true; $('dl').innerHTML=''; $('report').textContent='';
+  const vertical=ratio()==='9:16';
+  const full=$('quality').value==='full';
+  const [w,h]=vertical ? (full?[1080,1920]:[720,1280])
+                       : (full?[1920,1080]:[1280,720]);
+  if(voiceMode()==='upload' && !voiceUploadId){
+    $('log').textContent='⚠ Add-my-voice is selected — upload your voice file first.';
+    return;
+  }
+  const payload={script:$('script').value,backend:backend(),pack:currentPack,
+    voice_mode:voiceMode(),voice_upload_id:voiceUploadId,ratio:ratio(),
+    scene:$('scene').value.trim()||null,no_verify:$('noverify').checked,
+    text:{enabled:$('textenabled').value==='1',
+          font_size:+$('fontsize').value,words_per_phrase:+$('wpp').value},
+    render:{width:w,height:h,fps:+$('fps').value,crf:+$('crf').value}};
+  const r=await (await fetch('/api/generate',{method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(payload)})).json();
+  pollTimer=setInterval(async()=>{
+    const job=await (await fetch('/api/job/'+r.job_id)).json();
+    showJob(job);
+  },700);
+});
+loadInfo();
+</script></body></html>
+"""
