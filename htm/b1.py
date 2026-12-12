@@ -16,11 +16,10 @@ measured from the delivered frames + build_manifest.py:
     synced to the voice word timings
   * hard cut per narration line (one line = one shot)
 
-The original builds used a fresh AI-drawn actor illustration per
-scene; a tool running on Shoyeb's PC cannot generate those, so the
-actor here is code-drawn in the same grammar (big round head,
-expressive face, thin ink limbs, large coloured prop, doodles).
-Layout, card, headline, caption and motion are the proven ones.
+Scene art comes from the bundled B1 art library (assets/b1-art/):
+the original builds' own AI-drawn scene illustrations plus new ones
+in the identical style, selected per line by keyword/emotion. The
+code-drawn actor remains only as a last-resort fallback.
 
 Script: same line format as the family-drama pack, plus optional
 per-line override before a line:
@@ -31,7 +30,9 @@ per-line override before a line:
 Plain numbered lines (the original B1 script.md style) also work.
 Without [B1: ...], headline/sub/card/icon are derived from the line.
 """
+import json
 import math
+import os
 import re
 
 from PIL import Image, ImageDraw
@@ -99,6 +100,64 @@ def _short(text, ja_chars=12, words=4):
         return text[:ja_chars]
     return " ".join(text.split()[:words])
 
+# ---------------------------------------------------------- art library
+_ART_DIR = os.path.join(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__))), "assets", "b1-art")
+_art_manifest = None
+_art_cache = {}
+
+
+def _load_manifest():
+    global _art_manifest
+    if _art_manifest is None:
+        try:
+            with open(os.path.join(_ART_DIR, "manifest.json"),
+                      encoding="utf-8") as f:
+                _art_manifest = json.load(f)
+        except Exception:
+            _art_manifest = []
+    return _art_manifest
+
+
+def select_art(text, emotion="", index=0):
+    """Pick scene art id by keyword score; emotion breaks ties;
+    index rotates among near-equal matches so shots vary."""
+    entries = _load_manifest()
+    if not entries:
+        return None
+    low = (text or "").lower()
+    scored = []
+    for e in entries:
+        score = 0
+        for kw in e.get("keywords", []):
+            k = kw.lower()
+            if len(k) >= 2 and (k in low or kw in (text or "")):
+                score += 3 if len(k) > 3 else 2
+        if emotion and e.get("emotion") == emotion:
+            score += 1
+        scored.append((score, e["id"]))
+    scored.sort(reverse=True)
+    best = scored[0][0]
+    if best <= 0:
+        for fallback in ("pause-think", "light-idea", "point-viewer"):
+            if any(e["id"] == fallback for e in entries):
+                return fallback
+        return entries[0]["id"]
+    top = [aid for sc, aid in scored if sc >= best - 1][:3]
+    return top[index % len(top)]
+
+
+def _cached_art(art_id):
+    if art_id not in _art_cache:
+        if len(_art_cache) > 24:
+            _art_cache.clear()
+        path = os.path.join(_ART_DIR, art_id + ".webp")
+        try:
+            _art_cache[art_id] = Image.open(path).convert("RGBA")
+        except Exception:
+            _art_cache[art_id] = None
+    return _art_cache[art_id]
+
 
 def plan_line(ln, index=0):
     """Derive the B1 shot meta for one parsed line (dict, picklable)."""
@@ -123,7 +182,8 @@ def plan_line(ln, index=0):
         sub=sub, card=card, icon=meta.get("icon") or icon,
         prop=meta.get("prop") or meta.get("icon") or prop,
         emotion=meta.get("emotion") or emotion,
-        pose=meta.get("pose") or pose, endcard=bool(ln.endcard))
+        pose=meta.get("pose") or pose, endcard=bool(ln.endcard),
+        art=meta.get("art") or select_art(text, emotion, index))
 
 
 def caption_chunks(words, line_start, line_end):
@@ -165,7 +225,7 @@ def _font(size, text="", family=None):
 
 def _fit(draw, text, max_w, start, family=None):
     size = start
-    while size > 24:
+    while size > 12:
         f = _font(size, text, family)
         b = draw.textbbox((0, 0), text, font=f)
         if b[2] - b[0] <= max_w:
@@ -835,10 +895,24 @@ def draw_frame(tl, t, text_settings):
     for i, b in enumerate(steps):
         dx += (dx_total / len(steps)) * _ease_out((local - b) / 0.22)
     settle = 40 * (1 - _ease_out(local / 0.35))
-    actor = _cached_actor(meta)
     ax, ay, aw, ah = actor_box
-    actor = actor.resize((aw, ah), Image.BILINEAR)
-    im.paste(actor, (int(ax + dx + settle), ay), actor)
+    art = _cached_art(meta["art"]) if meta.get("art") else None
+    if art is not None:
+        # REAL B1 scene illustration, large on the right; pop/slide-in
+        # at line start, then stepped translation at beats (no sway)
+        p = _clamp01(local / 0.45)
+        e = _ease_back(p)
+        scale = min(aw / art.width, ah / art.height) * (0.92 + 0.08 * e)
+        nw, nh = max(8, int(art.width * scale)), max(8, int(art.height * scale))
+        layer = _fade(art.resize((nw, nh), Image.LANCZOS),
+                      _clamp01(p / 0.5))
+        px = int(ax + (aw - nw) / 2 + dx + settle)
+        py = int(ay + (ah - nh) / 2 + 26 * (1 - e))
+        im.paste(layer, (px, py), layer)
+    else:
+        actor = _cached_actor(meta)
+        actor = actor.resize((aw, ah), Image.BILINEAR)
+        im.paste(actor, (int(ax + dx + settle), ay), actor)
 
     # doodle marks pop in staggered at beats around the actor
     marks = _DOODLES.get(meta["emotion"], _DOODLES["neutral"])
