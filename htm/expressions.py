@@ -1,4 +1,8 @@
-"""Facial-expression presets and per-character keyframe tracks.
+"""Subtle facial-expression presets (HalfTheMan Ep6 reference:
+half-lowered eyelids, angled brows, tiny mouth changes — emotion
+reads without exaggeration).
+
+Facial-expression presets and per-character keyframe tracks.
 
 Parameter set is the one proven in expr_render_v2.py:
   smile  -1..1   mouth curve (negative = frown)
@@ -18,7 +22,7 @@ import hashlib
 PARAMS = ("smile", "raise_", "sad", "lid", "lookx", "looky",
           "tilt", "dy", "wide", "happy", "tear")
 
-BASE = dict(smile=0.0, raise_=0.0, sad=0.0, lid=0.0, lookx=0.0, looky=0.0,
+BASE = dict(smile=0.0, raise_=0.0, sad=0.0, lid=0.16, lookx=0.0, looky=0.0,
             tilt=0.0, dy=0.0, wide=1.0, happy=0.0, tear=0.0)
 
 
@@ -29,23 +33,23 @@ def _p(**kw):
 
 
 PRESETS = {
-    "neutral":    _p(smile=0.05),
-    "hopeful":    _p(smile=0.85, raise_=0.35, tilt=-2),
-    "happy":      _p(smile=0.95, raise_=0.4),
-    "laughing":   _p(smile=1.0, raise_=0.4, happy=1.0, tilt=-3),
-    "soft":       _p(smile=0.55, raise_=0.25, lid=0.1, tilt=2),
-    "guilty":     _p(smile=-0.35, raise_=0.35, sad=0.95, looky=0.6, dy=8),
-    "sad":        _p(smile=-0.6, raise_=0.45, sad=1.0, lid=0.3, looky=0.6, dy=9),
-    "tearful":    _p(smile=-0.9, raise_=0.55, sad=1.0, lid=0.45, looky=0.85,
-                     dy=12, tear=1.0, tilt=5),
-    "cold":       _p(smile=-0.55, raise_=-0.25, sad=-0.45, lid=0.62,
-                     looky=1.0, dy=13),
-    "angry":      _p(smile=-0.5, raise_=-0.5, sad=-0.8, wide=0.92),
-    "shocked":    _p(smile=-0.1, raise_=0.95, sad=0.2, wide=1.18),
-    "worried":    _p(smile=-0.2, raise_=0.6, sad=0.7, looky=0.3, dy=4),
-    "tired":      _p(smile=-0.15, raise_=0.1, sad=0.5, lid=0.55, dy=6),
-    "suspicious": _p(smile=-0.2, raise_=-0.15, sad=-0.2, lid=0.3),
-    "asleep":     _p(smile=0.15, lid=1.0, dy=4),
+    "neutral":    _p(smile=0.03, lid=0.16),
+    "hopeful":    _p(smile=0.42, raise_=0.18, lid=0.10, tilt=-1),
+    "happy":      _p(smile=0.55, raise_=0.2, lid=0.22),
+    "laughing":   _p(smile=0.65, raise_=0.2, happy=1.0, tilt=-2),
+    "soft":       _p(smile=0.34, raise_=0.12, lid=0.28, tilt=1),
+    "guilty":     _p(smile=-0.18, raise_=0.22, sad=0.62, lid=0.38, looky=0.5, dy=5),
+    "sad":        _p(smile=-0.32, raise_=0.28, sad=0.68, lid=0.42, looky=0.5, dy=6),
+    "tearful":    _p(smile=-0.45, raise_=0.34, sad=0.72, lid=0.52, looky=0.65,
+                     dy=8, tear=1.0, tilt=3),
+    "cold":       _p(smile=-0.28, raise_=-0.16, sad=-0.34, lid=0.58,
+                     looky=0.75, dy=8),
+    "angry":      _p(smile=-0.30, raise_=-0.34, sad=-0.58, lid=0.30, wide=0.95),
+    "shocked":    _p(smile=-0.06, raise_=0.55, sad=0.14, lid=0.0, wide=1.10),
+    "worried":    _p(smile=-0.12, raise_=0.36, sad=0.48, lid=0.30, looky=0.25, dy=3),
+    "tired":      _p(smile=-0.08, raise_=0.06, sad=0.34, lid=0.58, dy=4),
+    "suspicious": _p(smile=-0.12, raise_=-0.10, sad=-0.16, lid=0.42),
+    "asleep":     _p(smile=0.10, lid=1.0, dy=3),
 }
 
 # Fallback heuristics for untagged narration (narrator only). Tags always win.

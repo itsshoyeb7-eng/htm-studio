@@ -67,6 +67,13 @@ FONT_FAMILIES = {
         r"C:\Windows\Fonts\NirmalaB.ttf",
         r"C:\Windows\Fonts\vrindab.ttf",
         "NotoSansBengali-Bold.ttf", "NirmalaB.ttf"]),
+    "italic": ("Italic (reference subtitle)", [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Oblique.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Italic.ttf",
+        r"C:\Windows\Fonts\ariali.ttf",
+        r"C:\Windows\Fonts\segoeuii.ttf",
+        "/System/Library/Fonts/Supplemental/Arial Italic.ttf",
+        "DejaVuSans-Oblique.ttf", "ariali.ttf"]),
     "mono": ("Mono Bold (Consolas-like)", [
         "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
         "/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf",

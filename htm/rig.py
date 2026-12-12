@@ -14,26 +14,26 @@ W, H = 1920, 1080
 WALL = (246, 238, 223); FLOOR = (201, 168, 124); BASEBOARD = (110, 90, 74)
 SKIN = (239, 195, 154); BLUSH = (240, 178, 158)
 HAIR_D = (58, 44, 28); HAIR_S = (74, 46, 28); HAIR_MIA = (122, 79, 45)
-SHIRT_D = (38, 82, 96); PANTS_D = (43, 54, 72); DRESS_S = (43, 116, 98)
+SHIRT_D = (34, 44, 78); PANTS_D = (40, 48, 78); DRESS_S = (196, 132, 128)
 DRESS_MIA = (232, 120, 155); INK = (58, 44, 28); SHADOW = (170, 135, 95)
 WOOD = (122, 79, 45); WOOD_D = (96, 60, 34); RUG = (92, 146, 132)
 WHITE_SHIRT = (240, 242, 245); SUIT = (84, 92, 110); DRESS_EMMA = (128, 92, 160)
 
 CHARACTERS = {
     "daniel": dict(female=False, hair=HAIR_D, top=SHIRT_D, pants=PANTS_D,
-                   rx=84, ry=90, head_scale=292, child=False, bow=False,
+                   rx=71, ry=103, head_scale=300, child=False, bow=False,
                    shoe=(20, 20, 20)),
     "sarah":  dict(female=True, hair=HAIR_S, top=DRESS_S, pants=PANTS_D,
-                   rx=84, ry=90, head_scale=292, child=False, bow=False,
+                   rx=71, ry=103, head_scale=300, child=False, bow=False,
                    shoe=(96, 60, 34)),
     "mia":    dict(female=True, hair=HAIR_MIA, top=DRESS_MIA, pants=None,
-                   rx=80, ry=88, head_scale=246, child=True, bow=True,
+                   rx=68, ry=92, head_scale=252, child=True, bow=True,
                    shoe=(200, 60, 110)),
     "boss":   dict(female=False, hair=(90, 90, 90), top=SUIT, pants=(52, 56, 66),
-                   rx=84, ry=90, head_scale=292, child=False, bow=False,
+                   rx=71, ry=103, head_scale=300, child=False, bow=False,
                    shoe=(20, 20, 20)),
     "emma":   dict(female=True, hair=(44, 32, 24), top=DRESS_EMMA, pants=PANTS_D,
-                   rx=84, ry=90, head_scale=292, child=False, bow=False,
+                   rx=71, ry=103, head_scale=300, child=False, bow=False,
                    shoe=(96, 60, 34)),
 }
 _FEMALE_NAMES = {"sarah", "mia", "emma", "wife", "mother", "mom", "sister",
@@ -51,7 +51,7 @@ def character(name, characters=None):
     female = name in _FEMALE_NAMES
     return dict(female=female, hair=HAIR_S if female else HAIR_D,
                 top=DRESS_EMMA if female else SHIRT_D, pants=PANTS_D,
-                rx=84, ry=90, head_scale=292, child=False, bow=False,
+                rx=71, ry=103, head_scale=300, child=False, bow=False,
                 shoe=(20, 20, 20))
 
 
@@ -83,7 +83,7 @@ def hand(d, c, r=16):
                fill=(205, 155, 115), width=max(2, int(r * 0.12)))
 
 
-def arm(d, shoulder, elbow, hand_c, sleeve, upper_w=40, fore_w=33, hand_r=16):
+def arm(d, shoulder, elbow, hand_c, sleeve, upper_w=31, fore_w=26, hand_r=14):
     """Sleeved upper arm with cuff shading + skin forearm + hand.
 
     The elbow is only a gentle clothing joint; the arm line itself is
@@ -142,6 +142,10 @@ def torso(d, cx, top_y, bot_y, top_w, bot_w, fill, female=False,
         # neckline, sash and hem band
         d.pieslice([cx - 34, top_y - 24, cx + 34, top_y + 42],
                    0, 180, fill=SKIN, outline=INK, width=2)
+        # cream V inset (reference sweater grammar)
+        d.polygon([(cx - 36, top_y + 6), (cx + 36, top_y + 6),
+                   (cx, top_y + (bot_y - top_y) * 0.52)],
+                  fill=(246, 234, 214), outline=INK)
         sash_y = top_y + (bot_y - top_y) * 0.48
         d.rectangle([cx - bot_w * 0.40, sash_y, cx + bot_w * 0.40,
                      sash_y + 18], fill=_shade(fill, -34))
@@ -330,9 +334,9 @@ def draw_head_layer(rx, ry, hair, female, p, mouth_open, blink, bow=False):
                    cy + 27 + bw * 0.42], fill=(245, 194, 170, 255))
     lid = max(p["lid"], blink)
     for sgn in (-1, 1):
-        ex = cx + sgn * 35
-        ey = cy - 10
-        ew, eh = 18, 23 * p["wide"]
+        ex = cx + sgn * 29
+        ey = cy - 8
+        ew, eh = 12.5, 16 * p["wide"]
         if p["happy"] > 0.5:
             d.arc([ex - ew, ey - 7, ex + ew, ey + 21], start=198,
                   end=342, fill=INK + (255,), width=7)
@@ -345,12 +349,12 @@ def draw_head_layer(rx, ry, hair, female, p, mouth_open, blink, bow=False):
         d.ellipse([ex - ew, ey - eh, ex + ew, ey + eh],
                   fill=(255, 255, 255, 255), outline=INK + (255,),
                   width=3)
-        px = ex + p["lookx"] * 8
-        py = ey + p["looky"] * 8
+        px = ex + p["lookx"] * 5
+        py = ey + p["looky"] * 5
         # iris + pupil + highlights
-        d.ellipse([px - 10, py - 12, px + 10, py + 12],
+        d.ellipse([px - 7, py - 9, px + 7, py + 9],
                   fill=(92, 58, 38, 255))
-        d.ellipse([px - 5.5, py - 7, px + 5.5, py + 7],
+        d.ellipse([px - 3.5, py - 5, px + 3.5, py + 5],
                   fill=INK + (255,))
         d.ellipse([px - 4, py - 8, px + 1, py - 3],
                   fill=(255, 255, 255, 255))
@@ -380,27 +384,27 @@ def draw_head_layer(rx, ry, hair, female, p, mouth_open, blink, bow=False):
             d.line(edge, fill=INK + (255,), width=5, joint="curve")
     # brows: tapered strokes, expression angle preserved
     for sgn in (-1, 1):
-        ex = cx + sgn * 35
-        by = cy - 46 - p["raise_"] * 11
-        inner_dy = -18 * p["sad"]
-        outer_dy = 5 * p["sad"]
-        x_in, x_out = ex - sgn * 22, ex + sgn * 22
+        ex = cx + sgn * 29
+        by = cy - 40 - p["raise_"] * 8
+        inner_dy = -13 * p["sad"]
+        outer_dy = 4 * p["sad"]
+        x_in, x_out = ex - sgn * 17, ex + sgn * 17
         brow = [(x_out + (x_in - x_out) * (i / 8),
                  by + outer_dy + (inner_dy - outer_dy) * (i / 8)
                  - 4 * math.sin(math.pi * i / 8)) for i in range(9)]
-        d.line(brow, fill=hair_dark + (255,), width=6, joint="curve")
+        d.line(brow, fill=hair_dark + (255,), width=4, joint="curve")
         for bx, byy in (brow[0], brow[-1]):
             d.ellipse([bx - 4, byy - 4, bx + 4, byy + 4],
                       fill=hair_dark + (255,))
     # nose: soft bridge + tip
-    d.line([(cx + 2, cy + 7), (cx - 3, cy + 23), (cx + 6, cy + 27)],
-           fill=(190, 140, 105, 255), width=4, joint="curve")
+    d.line([(cx + 1, cy + 12), (cx - 2, cy + 26), (cx + 4, cy + 29)],
+           fill=(196, 148, 112, 255), width=3, joint="curve")
     d.ellipse([cx - 5, cy + 24, cx + 7, cy + 30],
               fill=(232, 182, 146, 160))
-    mx, my = cx, cy + 52
-    mw = 27 + 9 * abs(p["smile"])
+    mx, my = cx, cy + 58
+    mw = 17 + 6 * abs(p["smile"])
     if mouth_open > 0.10:
-        mh = 7 + 26 * mouth_open
+        mh = 5 + 18 * mouth_open
         d.ellipse([mx - mw * 0.62, my - mh / 2, mx + mw * 0.62,
                    my + mh / 2], fill=(122, 42, 32, 255),
                   outline=(140, 62, 48, 255), width=4)
@@ -418,8 +422,8 @@ def draw_head_layer(rx, ry, hair, female, p, mouth_open, blink, bow=False):
         for i in range(21):
             u = i / 20
             x = mx - mw + 2 * mw * u
-            y = my + p["smile"] * 17 * (1 - (2 * u - 1) ** 2) \
-                - p["smile"] * 5
+            y = my + p["smile"] * 11 * (1 - (2 * u - 1) ** 2) \
+                - p["smile"] * 3
             pts.append((x, y))
         lower = [(x, y + 6 + 3 * math.sin(math.pi * i / 20))
                  for i, (x, y) in enumerate(pts)]

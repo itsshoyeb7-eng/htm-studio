@@ -155,20 +155,22 @@ def _builtin_pack():
         id=DEFAULT_PACK_ID,
         name="Animated Family Drama",
         niche="Family Drama",
-        description="HalfTheMan-style animated family drama: smooth "
-                    "domestic sets, pretty straight characters, B1-style "
-                    "caption chunks + info cards, narration-beat slide "
-                    "animation.",
+        description="HalfTheMan-style animated family drama, original "
+                    "test-1min look: stills + gentle push-in, rich "
+                    "domestic sets, pretty straight characters, "
+                    "dialogue/thought bubbles, facial expressions + "
+                    "blinking + mouth sync. Captions/cards/slide are "
+                    "opt-in backend options, off by default.",
         templates=dict(scenes.TEMPLATES),
         characters=dict(rig.CHARACTERS),
         poses=list(rig.POSES),
         expressions_=dict(expressions.PRESETS),
         setting_map=dict(script_parse.SETTING_MAP),
         text_style=dict(textanim.DEFAULT_SETTINGS,
-                        enabled=True, font_size=48, words_per_phrase=7,
-                        text_color="#25231f", spoken_color="#ec4338",
-                        font="fredoka",
-                        x_pct=50.0, y_pct=91.5),
+                        enabled=True, font_size=36, words_per_phrase=6,
+                        text_color="#ffffff", spoken_color="#ec4338",
+                        font="italic",
+                        x_pct=50.0, y_pct=94.2),
         end_card=dict(DEFAULT_END_CARD),
         sample_script=FAMILY_DRAMA_SAMPLE,
         narrator="Daniel",

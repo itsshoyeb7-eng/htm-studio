@@ -2,8 +2,9 @@
 
 Shoyeb's caption design: a short caption *chunk* (not one-word
 karaoke) in the bundled Fredoka SemiBold animation font, BOLD plain
-ink text with only a soft light halo for readability — NO background
-wash/pill and NO underline/rule.  It pops/fades/slides up gently in
+WHITE text with a strong black outline + soft shadow for maximum
+readability over coloured sets — NO background wash/pill and NO
+underline/rule (Shoyeb 2026-12-12: "text ta bojha jayna valo").  It pops/fades/slides up gently in
 sync with its spoken words (slower pacing, 2026-12-12).  The
 dashboard controls still work: on/off, drag position (x/y %), text
 colour, font and size.  ``words_per_phrase`` caps chunk length.
@@ -25,14 +26,15 @@ B1_RED = (236, 67, 56)
 B1_CREAM = (255, 250, 238)
 
 DEFAULT_SETTINGS = dict(
-    enabled=True, font_size=48, max_width=1500, words_per_phrase=7,
-    spoken_color=B1_RED, text_color=B1_INK,
-    outline_width=5, pop_scale=1.03, bottom_y=982,
+    enabled=True, font_size=36, max_width=1500, words_per_phrase=6,
+    spoken_color=B1_RED, text_color=(255, 255, 255),
+    outline_width=9, pop_scale=1.03, bottom_y=982,
     canvas_w=1920, canvas_h=1080,
     # Subtitle controls (dashboard main view): anchor = caption-block
     # centre as % of frame, so one position works for 16:9 and 9:16.
-    # Default: bottom-centre, bold Fredoka ink, no bg, no rule.
-    x_pct=50.0, y_pct=91.5, font="fredoka",
+    # Default: bottom-centre, bold Fredoka white + black outline,
+    # no bg, no rule.
+    x_pct=50.0, y_pct=94.2, font="italic",
     style="b1_caption",
 )
 
@@ -212,20 +214,26 @@ class TextAnimator:
         d = ImageDraw.Draw(layer)
         x0, y0 = pad, pad
         # NO background wash/pill and NO underline/rule (Shoyeb:
-        # "text bg thakbe na", "daag deya lagbe na").  Bold plain
-        # Fredoka ink text; a soft light halo only, so it stays
-        # readable over coloured sets.
+        # "text bg thakbe na", "daag deya lagbe na").  Readability
+        # comes from the letterforms themselves: bold WHITE Fredoka
+        # with a strong black outline + soft drop shadow, readable
+        # over the lightest wall and the darkest night set alike.
         fnt = layout["font"]
         text_color = tuple(self.s["text_color"]) + (255,)
+        # Outline contrasts with the fill: white text -> black
+        # outline; a custom dark colour -> light outline.
+        lum = sum(self.s["text_color"]) / 3.0
+        outline = (18, 16, 14, 255) if lum > 140 else (255, 252, 244, 255)
+        ow = max(2, int(size * 0.07))
         for i, (row, width) in enumerate(zip(rows, widths)):
             cx = x0 + block_w / 2
             cy = y0 + 15 + row_h * i + row_h / 2
-            d.text((cx, cy), row, font=fnt,
-                   fill=(255, 252, 244, 235), anchor="mm",
-                   stroke_width=7, stroke_fill=(255, 252, 244, 235))
+            d.text((cx + 2, cy + 3), row, font=fnt,
+                   fill=(20, 16, 12, 190), anchor="mm",
+                   stroke_width=ow, stroke_fill=(20, 16, 12, 190))
             d.text((cx, cy), row, font=fnt, fill=text_color,
-                   anchor="mm", stroke_width=1,
-                   stroke_fill=text_color)
+                   anchor="mm", stroke_width=ow,
+                   stroke_fill=outline)
         alpha = min(_clamp01(p_in / 0.7), p_out)
         scale = 0.975 + 0.025 * _ease_back(p_in, s=1.15)
         if scale != 1.0:
@@ -248,7 +256,7 @@ class TextAnimator:
 _bubble_fonts = {}
 
 
-def _font_bubble(size=38, text=""):
+def _font_bubble(size=42, text=""):
     # Bundled Fredoka animation font to match the captions, with
     # Japanese/Bangla families when the bubble text needs them.
     # Via fonts.load_font: cross-platform candidates with fallback,

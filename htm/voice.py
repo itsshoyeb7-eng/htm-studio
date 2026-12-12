@@ -59,13 +59,14 @@ DEFAULT_CONFIG = {
     },
     "render": {"width": 1920, "height": 1080, "fps": 30, "crf": 18,
                "preset": "veryfast", "gap": 0.35, "tail": 0.8,
-               # Family Drama shot transition: slide (default),
-               # fade, or cut (hard cuts, backend option).
-               "transition": "slide"},
-    # B1 caption design: bold ink chunk + red accent rule.
-    "text": {"enabled": True, "font_size": 48, "words_per_phrase": 7,
-             "x_pct": 50.0, "y_pct": 91.5, "text_color": "#25231f",
-             "spoken_color": "#ec4338", "font": "dejavu"},
+               # Family Drama original style defaults: hard cuts,
+               # no cards / slide / overlays (opt-in backend options).
+               "transition": "cut", "cards": False, "slide": False,
+               "overlays": False, "bubbles": False},
+    # Caption design: bold white chunk, black outline, no bg/rule.
+    "text": {"enabled": True, "font_size": 36, "words_per_phrase": 6,
+             "x_pct": 50.0, "y_pct": 94.2, "text_color": "#ffffff",
+             "spoken_color": "#ec4338", "font": "italic"},
     # B1 scene art: "auto" = free AI scenes when a Cloudflare key is
     # configured, library fallback per line; "ai" = same, explicit;
     # "library" = bundled 72 scenes only (offline).

@@ -13,7 +13,7 @@ import wave
 from multiprocessing import Pool
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 from . import b1 as b1mod
 from . import b1_ai_art
@@ -290,9 +290,18 @@ def build_timeline(lines, voice_paths, cfg, narrator=None, progress=None,
     narrator = narrator or pack.narrator
     ratio = str(cfg["render"].get("ratio") or "16:9")
     canvas = (1080, 1920) if ratio == "9:16" else (1920, 1080)
-    transition = str(cfg["render"].get("transition") or "slide").lower()
+    # Original test-1min style is the DEFAULT (Shoyeb 2026-12-12:
+    # "Eita valo silo just mukh er expression thik korle e hoto"):
+    # stills + gentle push-in, hard cuts, bubbles only, expressions /
+    # blinking / envelope mouth.  Caption text, info cards, slide
+    # repositioning and symbolic overlays are opt-in backend options.
+    transition = str(cfg["render"].get("transition") or "cut").lower()
     if transition not in ("slide", "fade", "cut"):
-        transition = "slide"
+        transition = "cut"
+    cards_on = bool(cfg["render"].get("cards"))
+    slide_on = bool(cfg["render"].get("slide"))
+    overlays_on = bool(cfg["render"].get("overlays"))
+    bubbles_on = bool(cfg["render"].get("bubbles"))
     gap = cfg["render"].get("gap", 0.35)
     tail = cfg["render"].get("tail", 0.8)
     t0 = time.time()
@@ -461,7 +470,7 @@ def build_timeline(lines, voice_paths, cfg, narrator=None, progress=None,
 
     # ---- bubbles (dialogue + thought segments; B1 has none)
     bubbles = []
-    for ln in ([] if is_b1 else lines):
+    for ln in ([] if is_b1 or not bubbles_on else lines):
         words = line_words[ln.id]
         for seg in ln.segments:
             if seg["kind"] not in ("dialogue", "thought"):
@@ -501,9 +510,14 @@ def build_timeline(lines, voice_paths, cfg, narrator=None, progress=None,
                 eff_text["words_per_phrase"] = 7
             if eff_text.get("y_pct") in (92.8, None):
                 eff_text["y_pct"] = 91.5
-        if eff_text.get("font") in (None, "dejavu"):
-            eff_text["font"] = "fredoka"
-        eff_text["style"] = "b1_caption"
+        # Reference subtitle (HalfTheMan Ep6): small italic white,
+        # soft shadow, no bg/rule.  Migrate old caption defaults.
+        if eff_text.get("font_size") in (48, 58, 64, None) and \
+                eff_text.get("font") in (None, "dejavu", "fredoka"):
+            eff_text.update(enabled=True, font_size=36,
+                            words_per_phrase=6, y_pct=94.2,
+                            text_color="#ffffff", font="italic")
+        eff_text["style"] = "ref_subtitle"
     eff_text["canvas_w"], eff_text["canvas_h"] = canvas
     if canvas[1] > canvas[0]:        # 9:16: fit text to portrait frame
         eff_text["max_width"] = min(eff_text.get("max_width", 1500),
@@ -515,7 +529,7 @@ def build_timeline(lines, voice_paths, cfg, narrator=None, progress=None,
             eff_text.get("words_per_phrase", 7), 5)
     animator = textanim.TextAnimator(eff_text)
     for i, ln in enumerate([] if is_b1 else lines):
-        if ln.kind != "narration" or ln.endcard:
+        if ln.endcard:
             continue
         nxt = starts[lines[i + 1].id] if i + 1 < len(lines) else None
         animator.add_line(line_words[ln.id], starts[ln.id] + durations[ln.id], nxt)
@@ -565,7 +579,7 @@ def build_timeline(lines, voice_paths, cfg, narrator=None, progress=None,
     # exact narration moment its keyword is spoken (Shoyeb's rule:
     # symbolic signs only as animated overlays at the story moment)
     overlays = []
-    if not is_b1:
+    if not is_b1 and overlays_on:
         for ln in lines:
             if ln.endcard:
                 continue
@@ -591,7 +605,7 @@ def build_timeline(lines, voice_paths, cfg, narrator=None, progress=None,
     # exiting cleanly before the next card.  Position is chosen at
     # render time to avoid faces/bubbles.
     cards = []
-    if not is_b1:
+    if not is_b1 and cards_on:
         for ln in lines:
             if ln.endcard:
                 continue
@@ -664,7 +678,7 @@ def build_timeline(lines, voice_paths, cfg, narrator=None, progress=None,
     # centre/other character, the rest ease back.  No looping motion,
     # no sway, no limb animation — translation only, on the beat.
     slide_tracks = {}
-    if not is_b1:
+    if not is_b1 and slide_on:
         by_id = {ln.id: ln for ln in lines}
         for shot_idx, shot in enumerate(shots):
             if shot["endcard"] or not shot["placed"]:
@@ -754,6 +768,7 @@ class FrameRenderer:
         self.canvas = tuple(tl.get("canvas") or (W, H))
         self.layer_cache = {}
         self.head_cache = {}
+        self._rim_cache = {}
         self.bubble_cache = {}
         self.card_cache = {}
         self.overlay_cache = {}
@@ -873,6 +888,20 @@ class FrameRenderer:
         f = int(round(t * FPS))
         env = float(tl["env"][f]) if 0 <= f < len(tl["env"]) else 0.0
         offsets = {}
+        # warm rim glow: blurred orange silhouette behind each body,
+        # offset toward the light — characters glow, never flat
+        for body in layers["bodies"]:
+            dx = self._slide_dx(shot, body["name"], t)
+            ox, oy = body["offset"]
+            rim = body.get("_rim")
+            if rim is None:
+                alpha = body["layer"].split()[3]
+                rim = Image.new("RGBA", body["layer"].size,
+                                (255, 168, 88, 0))
+                rim.putalpha(alpha.point(lambda a: int(a * 0.55)))
+                rim = rim.filter(ImageFilter.GaussianBlur(14))
+                body["_rim"] = rim
+            im.paste(rim, (int(ox + dx + 12), int(oy - 8)), rim)
         for body in layers["bodies"]:
             name = body["name"]
             dx = self._slide_dx(shot, name, t)
@@ -901,6 +930,18 @@ class FrameRenderer:
                 layer = layer.resize((size, size), Image.LANCZOS)
             hx, hy = anchor["head"]
             hx += offsets.get(name, 0.0)
+            # head rim glow toward the light (cached per head layer)
+            _rim = self._rim_cache.get(id(layer))
+            if _rim is None:
+                _alpha = layer.split()[3]
+                _rim = Image.new("RGBA", layer.size, (255, 178, 96, 0))
+                _rim.putalpha(_alpha.point(lambda a: int(a * 0.5)))
+                _rim = _rim.filter(ImageFilter.GaussianBlur(10))
+                if len(self._rim_cache) > 4000:
+                    self._rim_cache.clear()
+                self._rim_cache[id(layer)] = _rim
+            im.paste(_rim, (int(hx - size / 2 + 9),
+                            int(hy + params["dy"] - size / 2 - 6)), _rim)
             im.paste(layer, (int(hx - size / 2),
                              int(hy + params["dy"] - size / 2)), layer)
         # Front furniture over bodies (table/counter/blanket/door),
@@ -941,12 +982,21 @@ class FrameRenderer:
             im.paste(layer,
                      (int(ox - nw / 2 + slide), int(oy - nw / 2 - rise)),
                      layer)
+        # subtle bloom: bright areas bleed warm light (reference glow)
+        _small = im.resize((im.width // 4, im.height // 4),
+                           Image.BILINEAR)
+        _bloom = _small.filter(ImageFilter.GaussianBlur(4)).point(
+            lambda v: int(v * 0.30)).resize(im.size, Image.BILINEAR)
+        im = ImageChops.add(im, _bloom)
         # Gentle camera push-in over the shot (scene layer only;
         # cards/bubbles/caption stay fixed to the frame).
         local = t - shot["start"]
         dur = max(0.1, shot["end"] - shot["start"])
-        zoom = 1.0 + PACE_PUSH_IN * _ease_out(local / dur)
-        if zoom > 1.002:
+        # Reference framing grammar: shots alternate wide / closer
+        # framing with a slow zoom + pan, hard cut on the beat.
+        base_zoom = 1.16 if (shot.get("shot_id") or 0) % 2 else 1.0
+        zoom = base_zoom + 0.055 * _ease_out(local / dur)
+        if zoom > 1.002 or base_zoom > 1.0:
             heads = [(anchors[p["name"]]["head"][0]
                       + offsets.get(p["name"], 0.0),
                       anchors[p["name"]]["head"][1])
@@ -958,7 +1008,8 @@ class FrameRenderer:
                 fx, fy = self.canvas[0] / 2, self.canvas[1] / 2
             cw, ch = self.canvas
             vw, vh = cw / zoom, ch / zoom
-            x0 = min(max(fx - vw / 2, 0), cw - vw)
+            pan = (local / dur - 0.5) * 46
+            x0 = min(max(fx + pan - vw / 2, 0), cw - vw)
             y0 = min(max(fy - vh / 2, 0), ch - vh)
             im = im.crop((int(x0), int(y0), int(x0 + vw),
                           int(y0 + vh))).resize((cw, ch), Image.BILINEAR)

@@ -591,9 +591,9 @@ input[type=range]{width:100%;accent-color:var(--acc)}
       <div class="row">
         <div><label>Words per caption chunk</label><input type="number" id="wpp" value="7" min="3" max="14"></div>
         <div><label>Shot transition</label>
-          <select id="transition"><option value="slide">Slide (smooth)</option>
-          <option value="fade">Fade</option>
-          <option value="cut">Hard cut</option></select></div>
+          <select id="transition"><option value="cut">Hard cut (original)</option>
+          <option value="slide">Slide (smooth)</option>
+          <option value="fade">Fade</option></select></div>
       </div>
       <div class="row">
         <div><label>Quality</label>
@@ -604,6 +604,11 @@ input[type=range]{width:100%;accent-color:var(--acc)}
         <div><label>Only scenes (blank = all)</label><input type="text" id="scene" placeholder="e.g. 15"></div>
       </div>
       <label><input type="checkbox" id="noverify"> Skip whisper verification of new voice lines</label>
+      <div class="hint" style="margin-top:8px">Family Drama original style is the default (stills + push-in, bubbles, expressions). These extras are opt-in:</div>
+      <label><input type="checkbox" id="optcards"> Info cards at narration beats</label>
+      <label><input type="checkbox" id="optslide"> Slide repositioning by narration</label>
+      <label><input type="checkbox" id="optoverlays"> Symbolic overlay icons</label>
+      <label><input type="checkbox" id="optbubbles"> Dialogue/thought bubbles (off = subtitles only)</label>
       <h3>B1 AI scene art — free Cloudflare key</h3>
       <div class="hint">ফ্রি key পেতে: <b>dash.cloudflare.com</b> →
         <b>AI</b> → <b>Workers AI</b> → <b>Use REST API</b> →
@@ -653,7 +658,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
   <div class="card"><h2>Subtitle text</h2>
     <label style="color:var(--ink);font-size:14px;margin-top:0">
       <input type="checkbox" id="subenabled" checked>
-      <b>Subtitle / text animation</b> — bold Fredoka caption chunks, no background, no rule
+      <b>Subtitle</b> — small italic white text, soft shadow, no background, no rule (reference style)
       <span class="hint">(off = no narration text; bubbles still
       show)</span></label>
     <div id="subcontrols"><div class="subrow">
@@ -663,12 +668,12 @@ input[type=range]{width:100%;accent-color:var(--acc)}
       </div>
       <div class="subgrid">
         <div><label>Text colour</label>
-          <input type="color" id="textcolor" value="#25231f"></div>
+          <input type="color" id="textcolor" value="#ffffff"></div>
         <div><label>Accent colour</label>
           <input type="color" id="hlcolor" value="#ec4338"></div>
         <div><label>Font</label><select id="subfont"></select></div>
         <div><label>Size <span id="subsizeval"></span></label>
-          <input type="range" id="subsize" min="36" max="84" value="48"></div>
+          <input type="range" id="subsize" min="24" max="96" value="36"></div>
       </div>
     </div></div>
   </div>
@@ -938,7 +943,7 @@ $('gen').addEventListener('click',async()=>{
     scene_art:sceneArt(),
     scene:$('scene').value.trim()||null,no_verify:$('noverify').checked,
     text:subState(),
-    render:{width:w,height:h,fps:+$('fps').value,crf:+$('crf').value,transition:$('transition').value}};
+    render:{width:w,height:h,fps:+$('fps').value,crf:+$('crf').value,transition:$('transition').value,cards:$('optcards').checked,slide:$('optslide').checked,overlays:$('optoverlays').checked,bubbles:$('optbubbles').checked}};
   const r=await (await fetch('/api/generate',{method:'POST',
     headers:{'Content-Type':'application/json'},
     body:JSON.stringify(payload)})).json();

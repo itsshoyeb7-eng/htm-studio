@@ -33,44 +33,99 @@ def _gradient(d, box, top, bottom, steps=48):
         d.rectangle([x0, yy0, x1, yy1], fill=_mix(top, bottom, i / steps))
 
 
-def _glow(d, cx, cy, r, color, base=(246, 238, 223), strength=0.22):
-    """Smooth radial light glow on an RGB set.
-
-    Many fine steps from the actual wall/sky colour toward the light
-    colour, so it reads as soft light — never as concentric target
-    rings or a cream moon on a night wall.
-    """
-    steps = 28
+def _glow(d, cx, cy, r, color, base=(246, 238, 223), strength=0.36):
+    """Soft radial light glow: alpha-blended + blurred, no hard arcs."""
+    im = getattr(d, "_image", None)
+    if im is None or im.mode not in ("RGB", "RGBA"):
+        return
+    box = [int(cx - r), int(cy - r * 0.72), int(cx + r),
+           int(cy + r * 0.72)]
+    ov = Image.new("RGBA", (max(2, box[2] - box[0]),
+                            max(2, box[3] - box[1])), (0, 0, 0, 0))
+    od = ImageDraw.Draw(ov)
+    steps = 24
     for i in range(steps, 0, -1):
         u = i / steps
-        col = _mix(base, color, strength * (1.0 - u) ** 1.6)
-        d.ellipse([cx - r * u, cy - r * 0.72 * u,
-                   cx + r * u, cy + r * 0.72 * u], fill=col)
+        a = int(255 * strength * (1.0 - u) ** 1.6)
+        od.ellipse([ov.width * (0.5 - u / 2), ov.height * (0.5 - u / 2),
+                    ov.width * (0.5 + u / 2), ov.height * (0.5 + u / 2)],
+                   fill=tuple(color) + (a,))
+    ov = ov.filter(ImageFilter.GaussianBlur(28))
+    im.paste(ov, (box[0], box[1]), ov)
 
 
-def _room(d, tod, wall=WALL, floor=FLOOR, floor_y=770):
+def _saturate(c, f=1.6):
+    """Push a colour away from its grey point (richer wall tones)."""
+    g = sum(c) / 3.0
+    return tuple(max(0, min(255, int(g + (v - g) * f))) for v in c)
+
+
+def _room(d, tod, wall=WALL, floor=FLOOR, floor_y=770, accent=None):
+    # Time of day tints the room's own hue instead of replacing it,
+    # so every set keeps its colour identity (Shoyeb: background must
+    # not read as one flat colour).
     if tod == "night":
-        wall, floor = NIGHT_WALL, NIGHT_FLOOR
+        wall = _mix(wall, (44, 40, 84), 0.82)
+        floor = _mix(floor, (66, 44, 40), 0.76)
     elif tod == "evening":
-        wall = EVENING_WALL
-    # Smooth gradient wall: lighter near the top light, warmer below.
-    _gradient(d, [0, 0, W, floor_y], _mix(wall, (255, 252, 240), 0.20),
-              _mix(wall, (120, 88, 62), 0.13))
-    # Wainscot panels + chair rail: detailed wall, never a flat blank.
+        # cinematic sunset: deep orange-purple room, warm highlights
+        wall = _mix(wall, (150, 84, 92), 0.55)
+        floor = _mix(floor, (110, 62, 44), 0.45)
+    elif tod == "morning":
+        wall = _mix(wall, (252, 206, 150), 0.30)
+    accent = accent or _mix(_saturate(wall, 1.9), (70, 48, 40), 0.42)
+    if tod == "night":
+        accent = _mix(accent, (30, 36, 64), 0.45)
+    # Strong two-tone gradient: bright near the ceiling light,
+    # saturated warm tone toward the floor — never one flat block.
+    _gradient(d, [0, 0, W, floor_y], _mix(wall, (255, 252, 240), 0.34),
+              _mix(_saturate(wall, 1.55), (110, 76, 52), 0.20))
+    # Wallpaper stripes: subtle alpha bands over the gradient.
+    _im = getattr(d, "_image", None)
+    if _im is not None:
+        _ov = Image.new("RGBA", _im.size, (0, 0, 0, 0))
+        _od = ImageDraw.Draw(_ov)
+        for i, x in enumerate(range(0, W, 168)):
+            _od.rectangle([x, 0, x + 84, floor_y],
+                          fill=(255, 246, 224, 34) if i % 2
+                          else (150, 104, 64, 26))
+        _im.paste(_ov, (0, 0), _ov)
+    # Large soft colour patches (light pools of different hues).
+    _glow(d, 420, 300, 560, (255, 226, 170),
+          base=_mix(wall, (255, 252, 240), 0.22), strength=0.30)
+    _glow(d, W - 430, 360, 580, _mix(accent, (255, 220, 180), 0.55),
+          base=_mix(wall, (255, 252, 240), 0.18), strength=0.26)
+    # Wainscot: deep accent band + chair rail + filled panels —
+    # strong contrast against the upper wall.
     rail_y = floor_y - 205
-    d.rectangle([0, rail_y, W, floor_y], fill=_mix(wall, (112, 82, 58), 0.16))
-    d.rectangle([0, rail_y, W, rail_y + 10], fill=_mix(wall, (255, 250, 235), 0.28))
-    panel = _mix(wall, (96, 70, 50), 0.24)
-    for x in range(70, W - 180, 300):
-        d.rounded_rectangle([x, rail_y + 34, x + 220, floor_y - 34],
-                            radius=12, outline=panel, width=4)
-        d.rounded_rectangle([x + 14, rail_y + 48, x + 206, floor_y - 48],
-                            radius=9, outline=_mix(wall, (255, 250, 235), 0.20),
+    d.rectangle([0, rail_y, W, floor_y], fill=accent)
+    d.rectangle([0, rail_y, W, rail_y + 12],
+                fill=_mix(accent, (255, 244, 220), 0.55))
+    d.rectangle([0, rail_y + 12, W, rail_y + 20],
+                fill=_mix(accent, (30, 22, 18), 0.35))
+    for i, x in enumerate(range(70, W - 180, 300)):
+        fill = _mix(accent, (255, 240, 214), 0.16 if i % 2 else 0.30)
+        d.rounded_rectangle([x, rail_y + 36, x + 220, floor_y - 34],
+                            radius=12, fill=fill,
+                            outline=_mix(accent, (24, 18, 14), 0.30),
+                            width=3)
+        d.rounded_rectangle([x + 16, rail_y + 52, x + 204, floor_y - 50],
+                            radius=9,
+                            outline=_mix(accent, (255, 244, 220), 0.45),
                             width=2)
-    # Floor: warm gradient + perspective planks + soft sheen.
-    _gradient(d, [0, floor_y, W, H], _mix(floor, (255, 238, 210), 0.16),
-              _mix(floor, (82, 54, 36), 0.24))
-    plank = _mix(floor, (70, 44, 28), 0.34)
+    # Floor: richer warm gradient + perspective planks + sheen band.
+    _gradient(d, [0, floor_y, W, H], _mix(_saturate(floor, 1.35),
+                                          (255, 232, 196), 0.14),
+              _mix(floor, (66, 40, 24), 0.38))
+    _im = getattr(d, "_image", None)
+    if _im is not None:
+        _ov = Image.new("RGBA", _im.size, (0, 0, 0, 0))
+        ImageDraw.Draw(_ov).polygon(
+            [(W * 0.30, floor_y), (W * 0.72, floor_y),
+             (W * 0.92, H), (W * 0.08, H)], fill=(255, 236, 200, 46))
+        _ov = _ov.filter(ImageFilter.GaussianBlur(30))
+        _im.paste(_ov, (0, 0), _ov)
+    plank = _mix(floor, (58, 36, 22), 0.42)
     for i, y in enumerate(range(floor_y + 34, H, 42)):
         d.line([0, y, W, y], fill=plank, width=2)
         offset = (i % 3) * 210
@@ -78,7 +133,7 @@ def _room(d, tod, wall=WALL, floor=FLOOR, floor_y=770):
             d.line([x, y, x - 34, min(H, y + 42)], fill=plank, width=2)
     d.rectangle([0, floor_y - 8, W, floor_y + 8], fill=BASEBOARD)
     d.rectangle([0, floor_y + 8, W, floor_y + 20],
-                fill=_mix(floor, (60, 40, 26), 0.30))
+                fill=_mix(floor, (48, 30, 18), 0.40))
     if tod in ("evening", "night"):
         _glow(d, W // 2, 250, 620,
               (255, 214, 150) if tod == "evening" else (150, 170, 220),
@@ -86,11 +141,63 @@ def _room(d, tod, wall=WALL, floor=FLOOR, floor_y=770):
               strength=0.20 if tod == "evening" else 0.13)
 
 
+def _clock(d, cx, cy, r=62):
+    """Wall clock decor."""
+    d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(252, 248, 236),
+              outline=WOOD_D, width=8)
+    for ang in range(0, 360, 30):
+        import math
+        x1 = cx + (r - 16) * math.sin(math.radians(ang))
+        y1 = cy - (r - 16) * math.cos(math.radians(ang))
+        x2 = cx + (r - 7) * math.sin(math.radians(ang))
+        y2 = cy - (r - 7) * math.cos(math.radians(ang))
+        d.line([x1, y1, x2, y2], fill=INK, width=3)
+    d.line([cx, cy, cx - r * 0.42, cy - r * 0.30], fill=INK, width=7)
+    d.line([cx, cy, cx + r * 0.18, cy - r * 0.66], fill=INK, width=5)
+    d.line([cx, cy, cx + r * 0.55, cy + r * 0.40], fill=(220, 70, 60),
+           width=3)
+    d.ellipse([cx - 7, cy - 7, cx + 7, cy + 7], fill=(220, 70, 60))
+
+
+def _frames(d, x, y):
+    """Pair of small framed prints (family photos / art)."""
+    for i, (w, h, sky, hill) in enumerate((
+            (150, 190, (168, 216, 240), (92, 148, 102)),
+            (190, 140, (255, 214, 170), (196, 120, 92)))):
+        fx = x + i * 196
+        fy = y + (0 if i == 0 else 44)
+        d.rounded_rectangle([fx - 7, fy - 5, fx + w + 9, fy + h + 11],
+                            radius=7, fill=(116, 88, 60))
+        d.rectangle([fx, fy, fx + w, fy + h], fill=sky,
+                    outline=WOOD_D, width=6)
+        d.ellipse([fx + w - 52, fy + 16, fx + w - 16, fy + 52],
+                  fill=(255, 205, 92))
+        d.polygon([(fx, fy + h), (fx, fy + h * 0.62),
+                   (fx + w * 0.45, fy + h * 0.38),
+                   (fx + w * 0.75, fy + h * 0.66),
+                   (fx + w, fy + h * 0.52), (fx + w, fy + h)],
+                  fill=hill)
+        # tiny family silhouettes in the first frame
+        if i == 0:
+            for dx, hh, col in ((-26, 52, (52, 84, 110)),
+                                (4, 46, (46, 128, 110)),
+                                (28, 30, (232, 120, 155))):
+                cxp = fx + w // 2 + dx
+                d.ellipse([cxp - 11, fy + h - hh - 22, cxp + 11,
+                           fy + h - hh], fill=(246, 203, 164),
+                          outline=INK, width=2)
+                d.rounded_rectangle([cxp - 13, fy + h - hh, cxp + 13,
+                                     fy + h - 6], radius=8, fill=col,
+                                    outline=INK, width=2)
+
+
 def _window(d, x, y, w, h, tod):
     sky_top = (22, 34, 70) if tod == "night" else \
-        (255, 196, 132) if tod in ("evening", "morning") else (150, 205, 238)
+        (122, 74, 138) if tod == "evening" else \
+        (255, 176, 110) if tod == "morning" else (150, 205, 238)
     sky_bot = (52, 68, 112) if tod == "night" else \
-        (255, 232, 190) if tod in ("evening", "morning") else (214, 240, 248)
+        (255, 138, 76) if tod == "evening" else \
+        (255, 226, 176) if tod == "morning" else (214, 240, 248)
     # frame shadow + sill
     d.rounded_rectangle([x - 10, y - 8, x + w + 14, y + h + 18],
                         radius=12, fill=(120, 92, 66))
@@ -104,7 +211,7 @@ def _window(d, x, y, w, h, tod):
                 d.ellipse([x + sx, y + sy, x + sx + 7, y + sy + 7],
                           fill=(245, 240, 214))
     else:
-        _glow(d, x + 76, y + 72, 92, (255, 205, 92), base=sky_top, strength=0.45)
+        _glow(d, x + 76, y + 72, 150, (255, 190, 90), base=sky_top, strength=0.65)
         d.ellipse([x + 38, y + 34, x + 114, y + 110],
                   fill=(255, 214, 92), outline=(240, 170, 60), width=3)
         for cx0, cy0, cw in ((x + w - 168, y + 54, 118),
@@ -135,6 +242,25 @@ def _window(d, x, y, w, h, tod):
                    fill=_mix(curtain, (70, 34, 30), 0.28), width=3)
     d.rectangle([x - 18, y + h, x + w + 18, y + h + 18], fill=WOOD,
                 outline=INK, width=2)
+    if tod != "night":
+        # Sun shaft slanting into the room + warm pool on the floor:
+        # alpha-blended + blurred light shape, never a cream slab.
+        im = getattr(d, "_image", None)
+        if im is not None:
+            ov = Image.new("RGBA", im.size, (0, 0, 0, 0))
+            od = ImageDraw.Draw(ov)
+            od.polygon([(x + 24, y + h + 16), (x + w - 30, y + h + 16),
+                        (x + w + 300, 1006), (x + 200, 1006)],
+                       fill=(255, 214, 150, 118))
+            od.ellipse([x + 140, 948, x + w + 400, 1050],
+                       fill=(255, 210, 140, 128))
+            ov = ov.filter(ImageFilter.GaussianBlur(26))
+            im.paste(ov, (0, 0), ov)
+    # sunset/window glow halo spilling into the room (Shoyeb:
+    # "oder video te glow valo" — glow is a deliberate part)
+    if tod != "night":
+        _glow(d, x + w / 2, y + h / 2, int(w * 1.15),
+              (255, 168, 92), strength=0.42)
     # little potted plant on the sill
     px = x + w - 72
     d.polygon([(px, y + h - 34), (px + 44, y + h - 34),
@@ -281,8 +407,9 @@ class Dining(Template):
     default_cast = {"mia": "left", "sarah": "center", "daniel": "right"}
 
     def back(self, d, tod):
-        _room(d, tod)
+        _room(d, tod, wall=(246, 214, 192), accent=(128, 74, 66))
         _picture(d, 235, 145)
+        _clock(d, 1420, 215)
         _pendant(d, 820, tod)
         _rug(d)
         # sideboard with books + vase, wall sconces
@@ -341,8 +468,9 @@ class Kitchen(Template):
     default_cast = {"sarah": "right", "daniel": "left"}
 
     def back(self, d, tod):
-        _room(d, tod)
+        _room(d, tod, wall=(247, 214, 166), accent=(40, 98, 92))
         _window(d, 150, 130, 330, 330, tod)
+        _clock(d, 560, 190, 54)
         # fridge
         d.rounded_rectangle([640, 300, 850, 800], radius=18,
                             fill=(214, 224, 232), outline=INK, width=3)
@@ -350,16 +478,22 @@ class Kitchen(Template):
         d.rectangle([812, 420, 826, 480], fill=(120, 132, 144))
         d.rectangle([812, 540, 826, 620], fill=(120, 132, 144))
         # wall cabinets
-        for cx0 in (1180, 1440, 1700):
-            d.rectangle([cx0, 120, cx0 + 220, 320], fill=(146, 170, 160),
+        for cx0, cab in ((1180, (74, 138, 128)), (1440, (96, 156, 140)),
+                         (1700, (64, 122, 118))):
+            d.rectangle([cx0, 120, cx0 + 220, 320], fill=cab,
                         outline=INK, width=3)
-            d.rectangle([cx0 + 96, 290, cx0 + 124, 304], fill=INK)
+            d.rounded_rectangle([cx0 + 18, 140, cx0 + 202, 300],
+                                radius=10,
+                                outline=_mix(cab, (240, 248, 240), 0.45),
+                                width=3)
+            d.ellipse([cx0 + 98, 282, cx0 + 122, 306],
+                      fill=(232, 196, 120), outline=INK, width=2)
         # tiled backsplash + open shelf with jars + hanging plant
         for tx in range(1160, W, 92):
             for ty in range(360, 646, 72):
                 d.rectangle([tx, ty, tx + 88, ty + 68],
-                            fill=(214, 232, 226) if (tx // 92 + ty // 72) % 2
-                            else (196, 222, 214), outline=(160, 188, 178),
+                            fill=(168, 216, 204) if (tx // 92 + ty // 72) % 2
+                            else (120, 188, 176), outline=(88, 148, 138),
                             width=2)
         d.rectangle([900, 300, 1130, 322], fill=WOOD, outline=INK, width=2)
         for jx, col in ((930, (232, 178, 84)), (990, (196, 92, 84)),
@@ -368,6 +502,16 @@ class Kitchen(Template):
                                 fill=col, outline=INK, width=2)
             d.rectangle([jx + 6, 226, jx + 42, 242], fill=WOOD_D)
         _plant(d, 1015, 238, 0.58)
+        # hanging rail with pans + utensils (colour + detail)
+        d.line([880, 380, 1140, 380], fill=WOOD_D, width=6)
+        for px, pr, col in ((920, 44, (84, 92, 108)),
+                            (1010, 54, (196, 96, 66)),
+                            (1104, 40, (120, 132, 144))):
+            d.line([px, 380, px, 404], fill=INK, width=4)
+            d.ellipse([px - pr, 404, px + pr, 404 + pr * 2], fill=col,
+                      outline=INK, width=3)
+            d.ellipse([px - pr + 14, 418, px + pr - 14, 404 + pr * 2 - 14],
+                      outline=_mix(col, (255, 246, 230), 0.5), width=3)
         for mx, my, col in ((690, 380, (240, 90, 90)),
                             (740, 430, (255, 197, 61)),
                             (700, 560, (92, 156, 104))):
@@ -417,7 +561,9 @@ class Living(Template):
     default_cast = {"sarah": "sofa-left", "daniel": "sofa-right"}
 
     def back(self, d, tod):
-        _room(d, tod)
+        _room(d, tod, wall=(245, 211, 162), accent=(82, 80, 138))
+        _frames(d, 760, 120)
+        _clock(d, 1330, 215, 56)
         # TV on left wall
         d.rounded_rectangle([110, 270, 530, 540], radius=12,
                             fill=(36, 42, 56), outline=INK, width=3)
@@ -456,7 +602,9 @@ class Living(Template):
         _plant(d, 1540, 946, 1.0)
         _window(d, 1560, 130, 280, 300, tod)
         _rug(d, 520, 1560)
-        # floor lamp
+        # floor lamp + warm glow pool
+        _glow(d, 1700, 520, 340, (255, 196, 110), strength=0.55)
+        _glow(d, 1700, 940, 300, (255, 180, 100), strength=0.35)
         d.line([1700, 560, 1700, 946], fill=INK, width=7)
         d.pieslice([1628, 440, 1772, 584], start=180, end=360,
                    fill=(250, 226, 160), outline=INK, width=3)
@@ -488,8 +636,21 @@ class Bedroom(Template):
     default_cast = {"sarah": "bed-left", "daniel": "bed-right"}
 
     def back(self, d, tod):
-        _room(d, tod)
+        _room(d, tod, wall=(216, 204, 232), accent=(74, 70, 128))
         _window(d, 130, 120, 300, 320, tod)
+        _frames(d, 1520, 130)
+        # string lights over the headboard
+        import math
+        for i in range(13):
+            lx = 430 + i * 80
+            ly = 252 + int(26 * math.sin(i * 0.9))
+            if i:
+                d.line([lx - 80, 252 + int(26 * math.sin((i - 1) * 0.9)),
+                        lx, ly], fill=(60, 54, 80), width=3)
+            _glow(d, lx, ly + 16, 34, (255, 214, 150),
+                  base=(90, 88, 130), strength=0.5)
+            d.ellipse([lx - 9, ly + 6, lx + 9, ly + 26],
+                      fill=(255, 226, 160), outline=(220, 170, 90), width=2)
         # headboard + mattress + pillows
         d.rounded_rectangle([380, 290, 1440, 620], radius=26,
                             fill=WOOD, outline=INK, width=3)
@@ -534,7 +695,7 @@ class ChildBedroom(Template):
     default_cast = {"mia": "bed", "daniel": "bed-edge"}
 
     def back(self, d, tod):
-        _room(d, tod, wall=(248, 232, 222))
+        _room(d, tod, wall=(250, 222, 226), accent=(196, 110, 140))
         _window(d, 120, 120, 290, 310, tod)
         # drawing on wall
         d.rectangle([1500, 180, 1720, 400], fill=(255, 252, 240),
@@ -701,7 +862,7 @@ class CoffeeShop(Template):
     default_cast = {"daniel": "queue-center"}
 
     def back(self, d, tod):
-        _room(d, tod, wall=(240, 228, 208))
+        _room(d, tod, wall=(244, 222, 192), accent=(120, 84, 56))
         _window(d, 130, 130, 340, 340, tod)
         # menu board
         d.rounded_rectangle([1240, 110, 1820, 380], radius=14,
@@ -758,8 +919,9 @@ class Hallway(Template):
     default_cast = {"daniel": "door", "sarah": "right"}
 
     def back(self, d, tod):
-        _room(d, tod)
+        _room(d, tod, wall=(224, 234, 222), accent=(84, 116, 96))
         _picture(d, 240, 170, 200, 260)
+        _clock(d, 1620, 220)
         _picture(d, 540, 220, 170, 220)
         _plant(d, 300, 946, 1.0)
         d.rounded_rectangle([1500, 430, 1780, 800], radius=14, fill=WOOD,
@@ -851,6 +1013,26 @@ def _front_shadow(front):
     return shadow
 
 
+_vignette_cache = {}
+
+
+def _vignette(im, strength=0.30):
+    """Darken frame edges on the background only (depth, focus)."""
+    key = (im.width, im.height, strength)
+    mask = _vignette_cache.get(key)
+    if mask is None:
+        small = Image.new("L", (240, 240), 0)
+        sd = ImageDraw.Draw(small)
+        for i in range(120, 0, -1):
+            v = int(255 * strength * (1 - i / 120) ** 1.7)
+            sd.ellipse([120 - i, 120 - i, 120 + i, 120 + i], fill=v)
+        mask = small.resize(im.size, Image.BILINEAR)
+        _vignette_cache[key] = mask
+    dark = Image.new("RGB", im.size, (38, 28, 24))
+    im.paste(dark, (0, 0), mask)
+    return im
+
+
 def make_layers(template_name, tod, placed, templates=None,
                 characters=None, canvas=(W, H)):
     """Layered shot for slide animation.
@@ -867,6 +1049,18 @@ def make_layers(template_name, tod, placed, templates=None,
     tpl = (TEMPLATES if templates is None else templates)[template_name]
     background = Image.new("RGB", (W, H), WALL)
     tpl.back(ImageDraw.Draw(background), tod)
+    # cinematic warm grade: orange wash from the light side,
+    # purple shade opposite, then vignette (reference Ep6)
+    _ov = Image.new("RGBA", background.size, (0, 0, 0, 0))
+    _od = ImageDraw.Draw(_ov)
+    _od.rectangle([0, 0, W, H], fill=(255, 150, 70, 26))
+    _od.polygon([(0, 0), (W * 0.42, 0), (W * 0.18, H), (0, H)],
+                fill=(70, 50, 130, 34))
+    _ov = _ov.filter(ImageFilter.GaussianBlur(60))
+    background.paste(_ov, (0, 0), _ov)
+    _f = {"evening": 0.84, "night": 0.90, "morning": 0.94}.get(tod, 0.97)
+    background = background.point(lambda v: int(v * _f))
+    _vignette(background, strength=0.40)
     bodies, anchors = [], {}
     for p in placed:
         outfit = tpl.outfit.get(p["name"])
@@ -915,25 +1109,42 @@ def make_base(template_name, tod, placed, templates=None,
 VW, VH = 1080, 1920
 
 
-def _v_room(d, tod, wall=WALL, floor=FLOOR, floor_y=1420):
+def _v_room(d, tod, wall=WALL, floor=FLOOR, floor_y=1420, accent=None):
     if tod == "night":
-        wall, floor = NIGHT_WALL, NIGHT_FLOOR
+        wall = _mix(wall, NIGHT_WALL, 0.78)
+        floor = _mix(floor, NIGHT_FLOOR, 0.72)
     elif tod == "evening":
-        wall = EVENING_WALL
+        wall = _mix(wall, EVENING_WALL, 0.42)
+    accent = accent or _mix(_saturate(wall, 1.9), (70, 48, 40), 0.42)
+    if tod == "night":
+        accent = _mix(accent, (30, 36, 64), 0.45)
     _gradient(d, [0, 0, VW, floor_y],
-              _mix(wall, (255, 252, 240), 0.20),
-              _mix(wall, (120, 88, 62), 0.14), steps=56)
-    band = _mix(wall, (112, 82, 58), 0.16)
-    d.rectangle([0, 760, VW, floor_y], fill=band)
-    d.rectangle([0, 752, VW, 768], fill=BASEBOARD)
-    panel = _mix(wall, (96, 70, 50), 0.24)
-    for x in (70, 410, 750):
+              _mix(wall, (255, 252, 240), 0.34),
+              _mix(_saturate(wall, 1.55), (110, 76, 52), 0.20), steps=56)
+    stripe = _mix(_saturate(wall, 1.85), (255, 250, 238), 0.16)
+    for x in range(0, VW, 168):
+        d.rectangle([x, 0, x + 84, floor_y], fill=stripe)
+    _glow(d, 280, 420, 460, (255, 226, 170),
+          base=_mix(wall, (255, 252, 240), 0.22), strength=0.30)
+    _glow(d, VW - 280, 620, 480, _mix(accent, (255, 220, 180), 0.55),
+          base=_mix(wall, (255, 252, 240), 0.18), strength=0.26)
+    d.rectangle([0, 760, VW, floor_y], fill=accent)
+    d.rectangle([0, 752, VW, 768],
+                fill=_mix(accent, (255, 244, 220), 0.55))
+    for i, x in enumerate((70, 410, 750)):
+        fill = _mix(accent, (255, 240, 214), 0.16 if i % 2 else 0.30)
         d.rounded_rectangle([x, 830, x + 260, floor_y - 60], radius=14,
-                            outline=panel, width=4)
+                            fill=fill,
+                            outline=_mix(accent, (24, 18, 14), 0.30),
+                            width=3)
+        d.rounded_rectangle([x + 18, 852, x + 242, floor_y - 82],
+                            radius=10,
+                            outline=_mix(accent, (255, 244, 220), 0.45),
+                            width=2)
     _gradient(d, [0, floor_y, VW, VH],
-              _mix(floor, (255, 238, 210), 0.16),
-              _mix(floor, (82, 54, 36), 0.24), steps=36)
-    plank = _mix(floor, (70, 44, 28), 0.34)
+              _mix(_saturate(floor, 1.35), (255, 232, 196), 0.14),
+              _mix(floor, (66, 40, 24), 0.38), steps=36)
+    plank = _mix(floor, (58, 36, 22), 0.42)
     for i, y in enumerate(range(floor_y + 44, VH, 52)):
         d.line([0, y, VW, y], fill=plank, width=2)
         for x in range((i % 3) * 180, VW, 360):
@@ -979,11 +1190,13 @@ def _v_backdrop(d, template_name, tod):
     if template_name == "endcard":
         d.rectangle([0, 0, VW, VH], fill=(24, 28, 40))
         return
-    wall = (248, 232, 222) if template_name == "child_bedroom" else WALL
+    wall = {"child_bedroom": (250, 222, 226), "kitchen": (247, 214, 166),
+            "living": (245, 211, 162), "bedroom": (216, 204, 232),
+            "dining": (246, 214, 192)}.get(template_name, WALL)
     if template_name == "office":
         wall = (64, 78, 110) if tod == "night" else (226, 232, 238)
     if template_name == "coffee_shop":
-        wall = (240, 228, 208)
+        wall = (244, 222, 192)
     _v_room(d, tod, wall=wall)
     if template_name == "kitchen":
         _window(d, 70, 110, 330, 330, tod)
@@ -1128,6 +1341,7 @@ def make_layers_vertical(template_name, tod, placed, templates=None,
     background = Image.new("RGB", (VW, VH), WALL)
     d = ImageDraw.Draw(background)
     _v_backdrop(d, template_name, tod)
+    _vignette(background, strength=0.26)
 
     ordered = sorted(placed, key=lambda p: p["cx"])
     columns, scale = _v_columns(len(ordered))
