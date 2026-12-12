@@ -12,7 +12,10 @@ rem Locate the real HTM Studio folder before doing anything. This file
 rem might have been copied somewhere else (for example the Desktop) or
 rem started from a shortcut: never create .venv or install anything
 rem outside the folder that actually contains requirements.txt + htm.py.
-if defined HTM_HOME if not "%HTM_HOME:~-1%"=="\" set "HTM_HOME=%HTM_HOME%\"
+rem Make sure HTM_HOME ends with a backslash so file names can be
+rem appended directly. Appending unconditionally is safe: a double
+rem backslash in a Windows path is harmless.
+if defined HTM_HOME set "HTM_HOME=%HTM_HOME%\"
 if defined HTM_HOME if exist "%HTM_HOME%requirements.txt" if exist "%HTM_HOME%htm.py" goto :home_ok
 if exist "%~dp0requirements.txt" if exist "%~dp0htm.py" (
   set "HTM_HOME=%~dp0"
@@ -38,12 +41,13 @@ exit /b 1
 :home_ok
 rem Run a copy from %TEMP% so the auto-update below can safely replace
 rem this very file while it is running.
-if not defined HTM_LAUNCHER_TEMP (
-  set "HTM_LAUNCHER_TEMP=1"
-  copy /y "%~f0" "%TEMP%\htm-studio-start.bat" >nul
-  call "%TEMP%\htm-studio-start.bat" %*
-  exit /b %errorlevel%
-)
+if defined HTM_LAUNCHER_TEMP goto :launcher_ready
+set "HTM_LAUNCHER_TEMP=1"
+copy /y "%~f0" "%TEMP%\htm-studio-start.bat" >nul
+call "%TEMP%\htm-studio-start.bat" %*
+exit /b %errorlevel%
+
+:launcher_ready
 
 cd /d "%HTM_HOME%"
 rem Final guard: if we are somehow not in the install folder, stop here
