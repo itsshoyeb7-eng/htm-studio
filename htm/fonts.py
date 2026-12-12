@@ -13,8 +13,22 @@ from PIL import ImageFont
 
 log = logging.getLogger(__name__)
 
+# Bundled animation font (Fredoka SemiBold, SIL OFL 1.1 — license in
+# assets/fonts/OFL.txt).  Shipped with the tool so Family Drama
+# captions/bubbles/cards look the same on Shoyeb's Windows PC.
+_TOOL_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FREDOKA_PATH = os.path.join(_TOOL_ROOT, "assets", "fonts",
+                            "Fredoka-SemiBold.ttf")
+
 # id -> (label, [candidate paths/names in preference order])
 FONT_FAMILIES = {
+    "fredoka": ("Fredoka SemiBold (animation, bundled)", [
+        FREDOKA_PATH,
+        r"C:\Windows\Fonts\arialbd.ttf",
+        r"C:\Windows\Fonts\segoeuib.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+        "Fredoka-SemiBold.ttf", "arialbd.ttf", "arial.ttf"]),
     "dejavu": ("DejaVu Sans Bold (default)", [
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
         r"C:\Windows\Fonts\arialbd.ttf",

@@ -653,7 +653,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
   <div class="card"><h2>Subtitle text</h2>
     <label style="color:var(--ink);font-size:14px;margin-top:0">
       <input type="checkbox" id="subenabled" checked>
-      <b>Subtitle / text animation</b> — B1-style caption chunks
+      <b>Subtitle / text animation</b> — bold Fredoka caption chunks, no background, no rule
       <span class="hint">(off = no narration text; bubbles still
       show)</span></label>
     <div id="subcontrols"><div class="subrow">
@@ -664,7 +664,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
       <div class="subgrid">
         <div><label>Text colour</label>
           <input type="color" id="textcolor" value="#25231f"></div>
-        <div><label>Accent-rule colour</label>
+        <div><label>Accent colour</label>
           <input type="color" id="hlcolor" value="#ec4338"></div>
         <div><label>Font</label><select id="subfont"></select></div>
         <div><label>Size <span id="subsizeval"></span></label>
@@ -685,18 +685,19 @@ function hex(c){ if(!c) return '#ffffff'; if(typeof c==='string') return c;
 function subState(){ return {enabled:$('subenabled').checked,
   x_pct:Math.round(subX*10)/10, y_pct:Math.round(subY*10)/10,
   text_color:$('textcolor').value, spoken_color:$('hlcolor').value,
-  font:$('subfont').value||'dejavu', font_size:+$('subsize').value,
+  font:$('subfont').value||'fredoka', font_size:+$('subsize').value,
   words_per_phrase:+$('wpp').value}; }
 function drawSubPreview(){
   const pv=$('subpreview'), tx=$('subtext');
   pv.classList.toggle('vert', ratio()==='9:16');
   tx.style.left=subX+'%'; tx.style.top=subY+'%';
   tx.style.color=$('textcolor').value;
-  $('subhl').style.background=$('hlcolor').value;
+  $('subhl').style.display='none';  // no caption rule (Shoyeb)
   const pw=pv.clientWidth||250;
   tx.style.fontSize=Math.min(20,Math.max(9,
     $('subsize').value*pw/(ratio()==='9:16'?1080:1920)*1.8))+'px';
-  tx.style.fontFamily={dejavu:"'DejaVu Sans',Arial,sans-serif",
+  tx.style.fontFamily={fredoka:"'Fredoka','Arial Rounded MT Bold',Arial,sans-serif",
+    dejavu:"'DejaVu Sans',Arial,sans-serif",
     liberation:"Arial,'Liberation Sans',sans-serif",
     noto:"'Segoe UI','Noto Sans',sans-serif",
     serif:"Georgia,'DejaVu Serif',serif",

@@ -442,8 +442,11 @@ def draw_icon(d, kind, cx, cy, s=1.0):
         C(0, -55, "★", 100, YEL)
 
 
-def card_layer(meta, w=400):
-    """The info card, exactly the make_cards.py design (520x340)."""
+def card_layer(meta, w=400, font_family=None):
+    """The info card, exactly the make_cards.py design (520x340).
+
+    font_family=None keeps the B1 look; Family Drama passes
+    "fredoka" so its cards match its captions/bubbles."""
     scale = w / 520.0
     im = Image.new("RGBA", (w, int(340 * scale)), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
@@ -453,14 +456,16 @@ def card_layer(meta, w=400):
                         width=max(2, int(5 * scale)))
     draw_icon(d, meta["icon"], 125 * scale, 140 * scale, scale)
     txt = meta["card"]
-    f, _sz, _w = _fit(d, txt, 285 * scale, int(56 * scale) + 8)
+    f, _sz, _w = _fit(d, txt, 285 * scale, int(56 * scale) + 8,
+                      family=font_family)
     b = d.textbbox((0, 0), txt, font=f)
     d.text((355 * scale - (b[2] - b[0]) / 2 - b[0], 92 * scale),
            txt, font=f, fill=INK)
     d.line([235 * scale, 215 * scale, 475 * scale, 215 * scale],
            fill=RED, width=max(2, int(6 * scale)))
     sub = meta["sub"] or meta["headline"]
-    f2, _s2, _w2 = _fit(d, sub, 270 * scale, int(30 * scale) + 6)
+    f2, _s2, _w2 = _fit(d, sub, 270 * scale, int(30 * scale) + 6,
+                        family=font_family)
     b2 = d.textbbox((0, 0), sub, font=f2)
     d.text((355 * scale - (b2[2] - b2[0]) / 2 - b2[0], 235 * scale),
            sub, font=f2, fill=GREY)

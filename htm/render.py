@@ -22,6 +22,21 @@ from .rig import W, H
 
 FPS = 30
 
+# Family Drama animation pacing (Shoyeb 2026-12-12: "halka fast silo
+# animated gulo" — a bit fast).  Entrances run ~35-50% longer and
+# start slightly BEFORE their narration beat so they settle ON the
+# spoken word instead of snapping in after it.  B1 pacing lives in
+# htm/b1.py and is unchanged.
+PACE_SLIDE_IN = 0.85      # character slide-in at shot start (was .58)
+PACE_REPOSITION = 0.68    # per-line reposition step (was .46)
+PACE_CARD_IN = 0.62       # info-card float/pop entrance (was .42)
+PACE_CARD_OUT = 0.45      # info-card exit (was .30)
+PACE_BUBBLE_POP = 0.45    # speech/thought bubble pop (was .30)
+PACE_OVERLAY_POP = 0.50   # symbolic overlay pop (was .34)
+PACE_TRANSITION = 0.68    # shot slide/fade transition (was .48)
+PACE_PUSH_IN = 0.032      # camera push-in amount per shot (was .045)
+PACE_EXPR_BLEND = 0.62    # expression blend onto its beat (was .45)
+
 # Symbolic overlay icons: keyword spoken -> icon pops in at that word.
 # First hit in spoken order wins, one overlay per line.
 OVERLAY_KEYWORDS = [
@@ -123,7 +138,7 @@ def _ease_out(x):
     return 1.0 - (1.0 - x) ** 3
 
 
-def _ease_back(x, s=1.9):
+def _ease_back(x, s=1.45):
     """Ease-out with overshoot — pop-in feel."""
     x = _clamp01(x)
     return 1.0 + (s + 1.0) * (x - 1.0) ** 3 + s * (x - 1.0) ** 2
@@ -415,10 +430,11 @@ def build_timeline(lines, voice_paths, cfg, narrator=None, progress=None,
     def track(name):
         name = name.strip().lower()
         if name not in tracks:
-            # 0.45s blend: expression visibly lands on its narration
-            # beat instead of drifting in over a second
+            # Gentle blend: expression lands on its narration beat
+            # without snapping (slower pacing, Shoyeb 2026-12-12)
             tracks[name] = expressions.ExprTrack(
-                name, transition=0.45, presets=pack.expressions)
+                name, transition=PACE_EXPR_BLEND,
+                presets=pack.expressions)
             tracks[name].set(0.0, "neutral")
         return tracks[name]
 
@@ -460,7 +476,7 @@ def build_timeline(lines, voice_paths, cfg, narrator=None, progress=None,
             bubbles.append(dict(kind=seg["kind"],
                                 speaker=seg["speaker"].strip().lower(),
                                 text=seg["text"],
-                                start=w0 - 0.05,
+                                start=w0 - 0.18,
                                 end=w1 + (0.7 if seg["kind"] == "thought"
                                           else 0.25),
                                 shot_id=ln.shot_id))
@@ -485,6 +501,8 @@ def build_timeline(lines, voice_paths, cfg, narrator=None, progress=None,
                 eff_text["words_per_phrase"] = 7
             if eff_text.get("y_pct") in (92.8, None):
                 eff_text["y_pct"] = 91.5
+        if eff_text.get("font") in (None, "dejavu"):
+            eff_text["font"] = "fredoka"
         eff_text["style"] = "b1_caption"
     eff_text["canvas_w"], eff_text["canvas_h"] = canvas
     if canvas[1] > canvas[0]:        # 9:16: fit text to portrait frame
@@ -562,8 +580,8 @@ def build_timeline(lines, voice_paths, cfg, narrator=None, progress=None,
                     break
             if hit:
                 overlays.append(dict(
-                    kind=hit[0], start=hit[1],
-                    end=min(hit[1] + 1.7,
+                    kind=hit[0], start=hit[1] - 0.16,
+                    end=min(hit[1] + 1.85,
                             starts[ln.id] + durations[ln.id] + 0.5),
                     speaker=ln.speaker.strip().lower(),
                     shot_id=ln.shot_id))
@@ -596,7 +614,7 @@ def build_timeline(lines, voice_paths, cfg, narrator=None, progress=None,
                             found_rank = rank
                             found = dict(icon=icon, card=card, sub=sub,
                                          suppress=suppress,
-                                         start=w["start"] - 0.03,
+                                         start=w["start"] - 0.24,
                                          word=wt)
                         break
             if found and found["card"] == "Breakfast" and \
@@ -611,7 +629,7 @@ def build_timeline(lines, voice_paths, cfg, narrator=None, progress=None,
                     icon, card, sub = EMOTION_CARDS[emo]
                     found = dict(icon=icon, card=card, sub=sub,
                                  suppress=None,
-                                 start=starts[ln.id] + 0.08, word=emo)
+                                 start=starts[ln.id] - 0.10, word=emo)
             if found:
                 line_end = starts[ln.id] + durations[ln.id]
                 cards.append(dict(
@@ -706,10 +724,14 @@ def build_timeline(lines, voice_paths, cfg, narrator=None, progress=None,
                         elif pose == "lying-bed":
                             entry *= 0.35
                         tracks[name].append((shot["start"], entry))
-                        tracks[name].append((shot["start"] + 0.58, target))
+                        tracks[name].append((shot["start"] + PACE_SLIDE_IN, target))
                     else:
-                        tracks[name].append((line_t, targets[name]))
-                        tracks[name].append((line_t + 0.46, target))
+                        # Start just before the line so the step is
+                        # already moving as the narration beat lands
+                        tracks[name].append(
+                            (line_t - 0.22, targets[name]))
+                        tracks[name].append(
+                            (line_t - 0.22 + PACE_REPOSITION, target))
                     targets[name] = target
             slide_tracks[shot["shot_id"]] = tracks
 
@@ -900,10 +922,10 @@ class FrameRenderer:
             hx += offsets.get(ov["speaker"], 0.0)
             side = 1 if hx < self.canvas[0] / 2 else -1
             ox, oy = hx + side * 205, hy - 168
-            p = _clamp01((t - ov["start"]) / 0.34)
-            scale = 0.45 + 0.55 * _ease_back(p, s=2.2)
-            alpha = min(_clamp01(p / 0.45),
-                        _clamp01((ov["end"] - t) / 0.3))
+            p = _clamp01((t - ov["start"]) / PACE_OVERLAY_POP)
+            scale = 0.55 + 0.45 * _ease_back(p, s=1.6)
+            alpha = min(_clamp01(p / 0.55),
+                        _clamp01((ov["end"] - t) / 0.45))
             if alpha <= 0.01:
                 continue
             icon = self.overlay_cache.get(ov["kind"])
@@ -914,8 +936,8 @@ class FrameRenderer:
             layer = icon.resize((nw, nw), Image.BILINEAR)
             if alpha < 0.99:
                 layer = textanim.fade(layer, round(alpha, 2))
-            slide = side * 54 * (1 - _ease_out(p))
-            rise = 24 * (1 - _ease_out(p))
+            slide = side * 44 * (1 - _ease_out(p))
+            rise = 18 * (1 - _ease_out(p))
             im.paste(layer,
                      (int(ox - nw / 2 + slide), int(oy - nw / 2 - rise)),
                      layer)
@@ -923,7 +945,7 @@ class FrameRenderer:
         # cards/bubbles/caption stay fixed to the frame).
         local = t - shot["start"]
         dur = max(0.1, shot["end"] - shot["start"])
-        zoom = 1.0 + 0.045 * _ease_out(local / dur)
+        zoom = 1.0 + PACE_PUSH_IN * _ease_out(local / dur)
         if zoom > 1.002:
             heads = [(anchors[p["name"]]["head"][0]
                       + offsets.get(p["name"], 0.0),
@@ -970,6 +992,21 @@ class FrameRenderer:
             hx += self._slide_dx(shot, p["name"], t)
             r = 175 * anchor.get("scale", 1.0)
             head_boxes.append((hx - r, hy - r, hx + r, hy + r))
+        # Also avoid speech/thought bubbles active during the card
+        # (approximate bubble box above the speaker's head).
+        for b in self.tl.get("bubbles") or []:
+            if b["shot_id"] != shot["shot_id"]:
+                continue
+            if b["end"] < card["start"] or b["start"] > card["end"]:
+                continue
+            anchor = anchors.get(b["speaker"])
+            if not anchor:
+                continue
+            hx, hy = anchor["head"]
+            hx += self._slide_dx(shot, b["speaker"], t)
+            lift = 300 if ch > cw else 252
+            head_boxes.append((hx - 340, hy - lift - 120,
+                               hx + 340, hy - lift + 120))
         speaker = anchors.get(card.get("speaker"))
         best, best_score = candidates[0], None
         for idx, (x, y) in enumerate(candidates):
@@ -1002,24 +1039,24 @@ class FrameRenderer:
                 meta = dict(icon=card["icon"], card=card["card"],
                             sub=card["sub"], headline=card["card"],
                             index=card["index"])
-                layer0 = b1mod.card_layer(meta, card_w)
+                layer0 = b1mod.card_layer(meta, card_w, font_family="fredoka")
                 self.card_cache[key] = layer0
             x, y = self._card_position(shot, card, card_w,
                                        layer0.height, t)
             # Float/slide in from the nearest edge with overshoot,
             # hold, then slide/fade out cleanly.
-            p_in = _clamp01((t - card["start"]) / 0.42)
-            p_out = _clamp01((card["end"] - t) / 0.30)
+            p_in = _clamp01((t - card["start"]) / PACE_CARD_IN)
+            p_out = _clamp01((card["end"] - t) / PACE_CARD_OUT)
             e = _ease_back(p_in)
-            scale = 0.82 + 0.18 * e
+            scale = 0.88 + 0.12 * e
             nw = max(8, int(card_w * scale))
             nh = max(8, int(layer0.height * scale))
             from_left = x + card_w / 2 < self.canvas[0] / 2
-            slide_x = (-150 if from_left else 150) * (1 - _ease_out(p_in))
+            slide_x = (-120 if from_left else 120) * (1 - _ease_out(p_in))
             slide_x += (120 if from_left else -120) * (1 - p_out) \
                 if p_out < 1 else 0
-            slide_y = 44 * (1 - e) + 26 * (1 - p_out)
-            alpha = min(_clamp01(p_in / 0.55), p_out)
+            slide_y = 34 * (1 - e) + 20 * (1 - _ease_out(p_out))
+            alpha = min(_clamp01(p_in / 0.6), _ease_out(p_out))
             if alpha <= 0.01:
                 continue
             # Growing soft shadow under the card.
@@ -1053,11 +1090,11 @@ class FrameRenderer:
         mode = tl.get("transition") or "slide"
         idx = self._shot_index(shot)
         local = t - shot["start"]
-        if mode != "cut" and idx > 0 and local < 0.48:
+        if mode != "cut" and idx > 0 and local < PACE_TRANSITION:
             prev = tl["shots"][idx - 1]
             prev_im = self._scene_frame(
                 prev, max(prev["start"], prev["end"] - 1.0 / FPS))
-            u = _ease_out(local / 0.48)
+            u = _ease_out(local / PACE_TRANSITION)
             cw, ch = self.canvas
             if mode == "fade":
                 im = Image.blend(prev_im, im, u)
@@ -1094,8 +1131,8 @@ class FrameRenderer:
                 continue
             if not (b["start"] <= t <= b["end"]):
                 continue
-            alpha = min(1.0, (t - b["start"]) / 0.12,
-                        max(0.0, (b["end"] - t) / 0.3))
+            alpha = min(1.0, (t - b["start"]) / 0.30,
+                        max(0.0, (b["end"] - t) / 0.45))
             if alpha <= 0.01:
                 continue
             anchor = anchors.get(b["speaker"])
@@ -1120,16 +1157,16 @@ class FrameRenderer:
                     self.bubble_cache.clear()
                 self.bubble_cache[key] = cached
             layer, offset = cached
-            p = _clamp01((t - b["start"]) / 0.3)
+            p = _clamp01((t - b["start"]) / PACE_BUBBLE_POP)
             if p < 1.0:
-                scale = 0.62 + 0.38 * _ease_back(p, s=2.0)
+                scale = 0.72 + 0.28 * _ease_back(p, s=1.5)
                 nw = max(8, int(layer.width * scale))
                 nh = max(8, int(layer.height * scale))
                 tx = (tail[0] - offset[0]) * scale
                 ty = (tail[1] - offset[1]) * scale
                 layer = layer.resize((nw, nh), Image.BILINEAR)
                 offset = (int(tail[0] - tx),
-                          int(tail[1] - ty + 22 * (1 - _ease_out(p))))
+                          int(tail[1] - ty + 16 * (1 - _ease_out(p))))
             if alpha < 0.99:
                 layer = textanim.fade(layer, round(alpha, 2))
             im.paste(layer, offset, layer)

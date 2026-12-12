@@ -167,6 +167,7 @@ def _builtin_pack():
         text_style=dict(textanim.DEFAULT_SETTINGS,
                         enabled=True, font_size=48, words_per_phrase=7,
                         text_color="#25231f", spoken_color="#ec4338",
+                        font="fredoka",
                         x_pct=50.0, y_pct=91.5),
         end_card=dict(DEFAULT_END_CARD),
         sample_script=FAMILY_DRAMA_SAMPLE,

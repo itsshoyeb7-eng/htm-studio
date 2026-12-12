@@ -1,11 +1,12 @@
-"""B1-style narration captions + clean speech/thought bubbles.
+"""Narration captions + clean speech/thought bubbles (Family Drama).
 
-Family Drama now uses the same text design as the proven B1 videos:
-a short caption *chunk* (not one-word karaoke) appears as one clean,
-bold ink line, pops/fades/slides in with its spoken words, and a red
-accent rule draws underneath as the chunk is spoken.  The dashboard
-controls still work: on/off, drag position (x/y %), text colour,
-accent colour, font and size.  ``words_per_phrase`` caps chunk length.
+Shoyeb's caption design: a short caption *chunk* (not one-word
+karaoke) in the bundled Fredoka SemiBold animation font, BOLD plain
+ink text with only a soft light halo for readability — NO background
+wash/pill and NO underline/rule.  It pops/fades/slides up gently in
+sync with its spoken words (slower pacing, 2026-12-12).  The
+dashboard controls still work: on/off, drag position (x/y %), text
+colour, font and size.  ``words_per_phrase`` caps chunk length.
 
 Dialogue/thought bubbles use the same clean ink-on-cream language as
 the B1 info cards: soft shadow, rounded cream body, ink outline and a
@@ -30,8 +31,8 @@ DEFAULT_SETTINGS = dict(
     canvas_w=1920, canvas_h=1080,
     # Subtitle controls (dashboard main view): anchor = caption-block
     # centre as % of frame, so one position works for 16:9 and 9:16.
-    # Default = B1 look: bottom-centre, bold ink, red accent rule.
-    x_pct=50.0, y_pct=91.5, font=fonts.DEFAULT_FONT,
+    # Default: bottom-centre, bold Fredoka ink, no bg, no rule.
+    x_pct=50.0, y_pct=91.5, font="fredoka",
     style="b1_caption",
 )
 
@@ -175,11 +176,14 @@ class TextAnimator:
     def draw(self, im, t):
         for idx, (chunk, layout, end) in enumerate(self.phrases):
             start = chunk[0]["start"]
-            if not (start - 0.02 <= t <= end):
+            if not (start - 0.12 <= t <= end):
                 continue
+            # Gentle pacing (Shoyeb: animations were a bit fast):
+            # fade/pop begins just before the chunk is spoken and
+            # settles on the beat instead of snapping in.
             # Quantize animation progress so layer caching stays useful.
-            p_in = _clamp01((t - start) / 0.18)
-            p_out = _clamp01((end - t) / 0.16)
+            p_in = _clamp01((t - start + 0.12) / 0.34)
+            p_out = _clamp01((end - t) / 0.28)
             progress = _clamp01((t - start) /
                                 max(0.05, chunk[-1]["end"] - start))
             key = (idx, round(p_in, 2), round(p_out, 2),
@@ -207,56 +211,30 @@ class TextAnimator:
                           (0, 0, 0, 0))
         d = ImageDraw.Draw(layer)
         x0, y0 = pad, pad
-        # Very light warm paper wash: B1 captions sit on paper; in a
-        # coloured room this keeps ink text clean without a heavy pill.
-        wash_alpha = 212
-        shadow = Image.new("RGBA", layer.size, (0, 0, 0, 0))
-        sd = ImageDraw.Draw(shadow)
-        sd.rounded_rectangle([x0 + 4, y0 + 8, x0 + block_w - 4,
-                              y0 + block_h], radius=24,
-                             fill=(54, 42, 28, 74))
-        shadow = shadow.filter(ImageFilter.GaussianBlur(9))
-        layer.alpha_composite(shadow)
-        d = ImageDraw.Draw(layer)
-        d.rounded_rectangle([x0, y0, x0 + block_w, y0 + block_h],
-                            radius=24, fill=B1_CREAM + (wash_alpha,),
-                            outline=(255, 255, 255, 118), width=2)
+        # NO background wash/pill and NO underline/rule (Shoyeb:
+        # "text bg thakbe na", "daag deya lagbe na").  Bold plain
+        # Fredoka ink text; a soft light halo only, so it stays
+        # readable over coloured sets.
         fnt = layout["font"]
         text_color = tuple(self.s["text_color"]) + (255,)
         for i, (row, width) in enumerate(zip(rows, widths)):
             cx = x0 + block_w / 2
             cy = y0 + 15 + row_h * i + row_h / 2
-            # Soft halo first, then clean ink text (no thick karaoke
-            # outline, no per-word colour change).
-            d.text((cx, cy + 2), row, font=fnt,
-                   fill=(255, 255, 255, 150), anchor="mm",
-                   stroke_width=3, stroke_fill=(255, 255, 255, 130))
-            d.text((cx, cy), row, font=fnt, fill=text_color, anchor="mm")
-        # Red B1 accent rule draws in as the chunk is spoken.  The
-        # dashboard "spoken colour" control drives this accent.
-        accent = tuple(self.s["spoken_color"]) + (255,)
-        rule_w = min(block_w - 72, max(90, int(max(widths) * 0.72)))
-        rule_x = x0 + (block_w - rule_w) / 2
-        rule_y = y0 + block_h - 13
-        d.line([rule_x, rule_y, rule_x + rule_w, rule_y],
-               fill=(190, 178, 160, 120), width=5)
-        drawn = rule_w * _ease_out(progress)
-        if drawn > 3:
-            d.line([rule_x, rule_y, rule_x + drawn, rule_y],
-                   fill=accent, width=6)
-            r = 5
-            d.ellipse([rule_x + drawn - r, rule_y - r,
-                       rule_x + drawn + r, rule_y + r], fill=accent)
-
-        alpha = min(_clamp01(p_in / 0.65), p_out)
-        scale = 0.965 + 0.035 * _ease_back(p_in)
+            d.text((cx, cy), row, font=fnt,
+                   fill=(255, 252, 244, 235), anchor="mm",
+                   stroke_width=7, stroke_fill=(255, 252, 244, 235))
+            d.text((cx, cy), row, font=fnt, fill=text_color,
+                   anchor="mm", stroke_width=1,
+                   stroke_fill=text_color)
+        alpha = min(_clamp01(p_in / 0.7), p_out)
+        scale = 0.975 + 0.025 * _ease_back(p_in, s=1.15)
         if scale != 1.0:
             nw = max(8, int(layer.width * scale))
             nh = max(8, int(layer.height * scale))
             layer = layer.resize((nw, nh), Image.BILINEAR)
         if alpha < 0.99:
             layer = fade(layer, round(alpha, 2))
-        slide_y = int(18 * (1 - _ease_out(p_in)))
+        slide_y = int(14 * (1 - _ease_out(p_in)))
         offset = (int(self.anchor_x - layer.width / 2),
                   int(self.anchor_y - layer.height / 2) + slide_y)
         # Clamp the whole caption inside the frame.
@@ -267,24 +245,32 @@ class TextAnimator:
         return layer, offset
 
 
-_bubble_font = None
+_bubble_fonts = {}
 
 
-def _font_bubble(size=38):
+def _font_bubble(size=38, text=""):
+    # Bundled Fredoka animation font to match the captions, with
+    # Japanese/Bangla families when the bubble text needs them.
     # Via fonts.load_font: cross-platform candidates with fallback,
     # never raises. (Hardcoded Linux paths here crashed Windows builds
     # with "OSError: cannot open resource" on the first bubble.)
-    global _bubble_font
-    if _bubble_font is None:
-        _bubble_font = fonts.load_font(size, oblique=True)
-    return _bubble_font
+    if re.search(r"[぀-ヿ一-鿿]", text or ""):
+        family = "noto-jp"
+    elif re.search(r"[ঀ-৿]", text or ""):
+        family = "bengali"
+    else:
+        family = "fredoka"
+    key = (family, size)
+    if key not in _bubble_fonts:
+        _bubble_fonts[key] = fonts.load_font(size, family)
+    return _bubble_fonts[key]
 
 
 def bubble_layer(kind, text, cx, cy, tail, canvas_w=W, canvas_h=H):
     """Clean B1-style speech/thought bubble on a transparent layer."""
     layer = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
-    fnt = _font_bubble()
+    fnt = _font_bubble(text=text)
     # Wrap to a readable measure; long thoughts get balanced lines.
     words, lines, cur = text.split(), [], ""
     for w in words:
