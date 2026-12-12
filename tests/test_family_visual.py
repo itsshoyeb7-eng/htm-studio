@@ -73,6 +73,18 @@ for _tpl, _tod in (("kitchen", "morning"), ("living", "evening"),
     _top = max(c for c, _ in _cols) / (480 * 270)
     assert _top < 0.16, (_tpl, _top)
 
+# --- indoor glow is lamp-lit, never sunlight (Shoyeb 2026-12-12:
+# "Ghorer vitor abr rod kisher? Rod to bahirer scene er silo")
+_src = open(os.path.join(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__))), "htm", "scenes.py")).read()
+assert "Sun shaft slanting" not in _src
+assert "sunset/window glow halo" not in _src
+# outdoor street keeps its sun
+assert 'd.ellipse([1600, 70, 1730, 200], fill=(255, 205, 70))' in _src
+# indoor window sky has no sun disc fill
+_win = _src[_src.index("def _window"):_src.index("def _picture")]
+assert "(255, 214, 92)" not in _win
+
 # --- timeline with fake voice/timings
 pack = packs.get_pack("animated-family-drama")
 parsed = script_parse.parse_script(SCRIPT, pack=pack)
