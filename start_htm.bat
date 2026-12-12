@@ -38,8 +38,18 @@ if errorlevel 1 (
   echo.
 )
 
-echo Note: free MOSS voice clone needs: .venv\Scripts\python -m pip install -r requirements-moss.txt
-echo ^(model ~728 MB downloads on first use; Add-my-voice / ElevenLabs work without it^)
+if not exist ".venv\.htm-moss-installed" (
+  echo Installing the free MOSS voice clone. This is only needed on the first run...
+  "%VENV_PY%" -m pip install -r requirements-moss.txt
+  if errorlevel 1 (
+    echo WARNING: MOSS voice clone could not be installed.
+    echo Add-my-voice and ElevenLabs still work; run start_htm.bat again to retry MOSS.
+  ) else (
+    type nul > ".venv\.htm-moss-installed"
+  )
+  echo.
+)
+echo Note: the free MOSS model ^(~728 MB^) downloads on its first use.
 echo.
 echo Starting HTM Studio...
 start "HTM Studio Server" /min "%VENV_PY%" htm.py serve --host 127.0.0.1 --port 8765

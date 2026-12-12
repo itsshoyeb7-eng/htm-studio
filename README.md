@@ -33,12 +33,13 @@ git clone https://github.com/itsshoyeb7-eng/htm-studio.git && cd htm-studio && s
 ```
 
 Requirements: Python 3.10+ and FFmpeg/ffprobe on `PATH`. The launcher
-installs `requirements.txt` into `.venv`. The free MOSS voice clone
-needs one extra step: `python -m pip install -r requirements-moss.txt`
-(model ~728 MB then downloads on first use). The optional Chatterbox
-backend has separate heavy dependencies in
-`requirements-local-clone.txt`. Put your local reference voice as
-`ref.wav` in the tool folder for the clone backends (git-ignored).
+installs `requirements.txt` and the free MOSS voice clone
+(`requirements-moss.txt`) into `.venv` on first run (model ~728 MB
+then downloads on first use). The optional Chatterbox backend has
+separate heavy dependencies in `requirements-local-clone.txt`. For
+the clone backends, upload your voice sample in the dashboard under
+**Auto voice** (10–30 seconds of English speech) — it is saved only
+as `ref.wav` in the tool folder on your computer (git-ignored).
 
 ### Command line
 
