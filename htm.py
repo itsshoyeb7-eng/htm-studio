@@ -98,7 +98,11 @@ def cmd_build(args, progress=_progress, cfg_overrides=None):
         lines = [l for l in lines if l.scene_no in wanted]
         if not lines:
             raise SystemExit(f"no lines found for scene(s) {wanted}")
+    language = voice.resolve_language(
+        cfg, getattr(args, "language", None),
+        " ".join(l.text for l in lines))
     report = dict(script=args.script, title=parsed["title"],
+                  language=language,
                   pack=pack.id, pack_name=pack.name, niche=pack.niche,
                   ratio=cfg["render"].get("ratio", "16:9"),
                   scenes=sorted({l.scene_no for l in lines}),
@@ -113,7 +117,8 @@ def cmd_build(args, progress=_progress, cfg_overrides=None):
     if getattr(args, "voice_file", None):
         # Add-my-voice: one uploaded track, aligned to the script.
         uploaded = voice_upload.prepare(lines, args.voice_file,
-                                        progress=progress)
+                                        progress=progress,
+                                        language=language)
         vrep = dict(uploaded["stats"], total=len(lines), cached=0,
                     generated=0, regenerated=0, flagged=[])
         if vrep["match_ratio"] < 0.7:
@@ -122,7 +127,7 @@ def cmd_build(args, progress=_progress, cfg_overrides=None):
     else:
         paths, vrep = voice.ensure_voice(
             lines, cfg, backend=args.voice, verify=not args.no_verify,
-            progress=progress)
+            progress=progress, language=language)
         if vrep["flagged"]:
             print(f"WARNING: {len(vrep['flagged'])} line(s) flagged after "
                   f"regeneration: {[f['line'] for f in vrep['flagged']]}")
@@ -133,7 +138,8 @@ def cmd_build(args, progress=_progress, cfg_overrides=None):
                                      narrator=parsed["narrator"],
                                      progress=progress, pack=pack,
                                      text_settings=text_settings,
-                                     uploaded=uploaded)
+                                     uploaded=uploaded,
+                                     language=language)
     report["stages"]["timings_secs"] = round(trep["timings_secs"], 2)
     report["duration_secs"] = round(tl["total"], 2)
     report["shots"] = len(tl["shots"])
@@ -253,6 +259,10 @@ def main():
     b.add_argument("--out", required=True)
     b.add_argument("--scene", help="only these scene numbers, e.g. 15 or 14,15")
     b.add_argument("--voice", choices=["auto", "elevenlabs", "moss", "chatterbox"])
+    b.add_argument("--language", choices=["auto", "en", "ja", "bn", "es"],
+                   help="voice language: auto-detect, English, Japanese, "
+                        "Bangla, Spanish (default: config voice.language, "
+                        "else English). MOSS free clone: en/ja/es, no Bangla")
     b.add_argument("--no-verify", action="store_true")
     b.add_argument("--jobs", type=int, default=4)
     b.add_argument("--config")
