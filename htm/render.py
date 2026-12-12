@@ -13,7 +13,7 @@ import wave
 from multiprocessing import Pool
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from . import b1 as b1mod
 from . import b1_ai_art
@@ -44,6 +44,74 @@ OVERLAY_KEYWORDS = [
     ("flowers", {"flowers", "flower", "roses", "bouquet"}),
     ("coffee", {"coffee", "tea", "breakfast", "dinner", "cooked"}),
 ]
+
+
+# B1-style info cards for Family Drama key beats.  Each entry:
+# (keywords, icon, card word, grey sub, overlay kind to suppress).
+# The card floats/slides in at the exact spoken keyword, like B1.
+CARD_KEYWORDS = [
+    ({"anniversary"}, "heart", "Anniversary", "forgot again", "heart"),
+    ({"silence", "silent", "nothing"}, "comment", "Silence",
+     "said nothing", None),
+    ({"scared", "afraid", "shouting", "shouted"}, "ghost", "Scared",
+     "more than shouting", "storm"),
+    ({"breakfast", "cooked", "cooking", "cook", "toast", "dinner",
+      "lunch"}, "cake", "Breakfast", "he cooked", "coffee"),
+    ({"coffee", "tea"}, "cake", "Coffee", "spilled", "coffee"),
+    ({"laughed", "laugh", "laughing"}, "heart", "She laughed",
+     "so hard", "heart"),
+    ({"early", "home"}, "door", "Home early", "that evening", None),
+    ({"phone", "laptop", "called", "ringing"}, "phone", "Phone",
+     "no phone", "phone"),
+    ({"played", "playing", "floor"}, "star", "Played again",
+     "like I used to", "star"),
+    ({"smiled", "smile", "smiling"}, "heart", "First smile",
+     "real smile", "heart"),
+    ({"months", "years", "weeks"}, "calendar", "Months",
+     "time passed", "clock"),
+    ({"papers", "signed", "divorce", "documents"}, "cross",
+     "Divorce papers", "already signed", "papers"),
+    ({"tomorrow", "morning"}, "calendar", "Tomorrow",
+     "dated tomorrow", "clock"),
+    ({"leaving", "leave", "left", "gone"}, "door", "Leaving",
+     "in the morning", None),
+    ({"love", "kiss", "hug", "heart"}, "heart", "Love", "her heart",
+     "heart"),
+    ({"money", "paid", "bill", "rent", "salary", "cash"}, "cash",
+     "Money", "the bill", "coin"),
+    ({"late", "clock", "deadline", "midnight", "friday"}, "clock",
+     "Too late", "the clock", "clock"),
+    ({"night", "asleep", "sleeping", "slept"}, "moon", "That night",
+     "after dark", "zzz"),
+    ({"cried", "crying", "tears", "tear"}, "ghost", "Tears",
+     "she cried", "tear"),
+    ({"angry", "fight", "furious", "slammed"}, "cross", "The fight",
+     "angry words", "storm"),
+    ({"work", "boss", "office", "job"}, "gear", "Work", "the boss",
+     None),
+    ({"school", "book", "study", "homework"}, "book", "School",
+     "her book", None),
+    ({"flowers", "flower", "roses", "bouquet"}, "heart", "Flowers",
+     "for her", "flowers"),
+    ({"secret", "knew", "know", "idea", "realized"}, "question",
+     "She knew", "the secret", "bulb"),
+    ({"family", "daughter", "son", "child", "baby"}, "crowd",
+     "Family", "together", None),
+    ({"drawer", "letter", "envelope"}, "door", "The drawer",
+     "hidden inside", "papers"),
+]
+EMOTION_CARDS = {
+    "happy": ("sun", "Happy", "a good moment"),
+    "laughing": ("heart", "Laughter", "she laughed"),
+    "hopeful": ("star", "Hope", "maybe okay"),
+    "guilty": ("ghost", "Guilty", "he knew it"),
+    "sad": ("ghost", "Sad", "it hurt"),
+    "tearful": ("ghost", "Tears", "she cried"),
+    "cold": ("comment", "Cold", "same as always"),
+    "angry": ("cross", "Angry", "the fight"),
+    "shocked": ("question", "Shocked", "he froze"),
+    "worried": ("ghost", "Worried", "afraid"),
+}
 
 
 def _clamp01(x):
@@ -207,6 +275,9 @@ def build_timeline(lines, voice_paths, cfg, narrator=None, progress=None,
     narrator = narrator or pack.narrator
     ratio = str(cfg["render"].get("ratio") or "16:9")
     canvas = (1080, 1920) if ratio == "9:16" else (1920, 1080)
+    transition = str(cfg["render"].get("transition") or "slide").lower()
+    if transition not in ("slide", "fade", "cut"):
+        transition = "slide"
     gap = cfg["render"].get("gap", 0.35)
     tail = cfg["render"].get("tail", 0.8)
     t0 = time.time()
@@ -288,10 +359,55 @@ def build_timeline(lines, voice_paths, cfg, narrator=None, progress=None,
             shots.append(dict(shot_id=ln.shot_id, template=ln.template,
                               tod=ln.time_of_day, placed=placed,
                               start=starts[ln.id], end=0.0,
+                              scene_no=ln.scene_no, line_ids=[],
                               endcard=ln.endcard,
                               endcard_text=ln.text if ln.endcard else None))
+        if not is_b1:
+            shots[-1]["line_ids"].append(ln.id)
     for i, shot in enumerate(shots):
         shot["end"] = shots[i + 1]["start"] if i + 1 < len(shots) else total
+
+    if not is_b1:
+        # A character with an emotion tag / dialogue in this shot is
+        # present in the story beat (e.g. {Mia:laughing} at breakfast)
+        # even when the template default cast omitted them.  Add them
+        # to a free slot so narration is shown, not just heard.
+        by_id = {ln.id: ln for ln in lines}
+        for shot in shots:
+            if shot["endcard"]:
+                continue
+            present = {p["name"] for p in shot["placed"]}
+            wanted = []
+            for lid in shot.get("line_ids", []):
+                ln = by_id[lid]
+                for name in ln.emotions:
+                    if name != "_speaker" and name not in present \
+                            and name not in wanted:
+                        wanted.append(name)
+                if ln.kind == "dialogue":
+                    name = ln.speaker.strip().lower()
+                    if name not in present and name not in wanted:
+                        wanted.append(name)
+            if not wanted:
+                continue
+            tpl = pack.templates[shot["template"]]
+            used = {p["slot"] for p in shot["placed"]}
+            for name in wanted:
+                slot = tpl.default_cast.get(name)
+                if slot is None or slot in used:
+                    slot = next((sl for sl in tpl.slots
+                                 if sl not in used), None)
+                if slot is None:
+                    continue
+                spec = tpl.slots[slot]
+                shot["placed"].append(dict(
+                    name=name, slot=slot, pose=spec["pose"],
+                    cx=spec["cx"], base_y=spec["base_y"],
+                    gaze=spec["gaze"],
+                    child=rig.character(name, pack.characters)["child"]))
+                used.add(slot)
+                present.add(name)
+            shot["placed"].sort(key=lambda p: p["cx"])
 
     # ---- expression tracks
     tracks = {}
@@ -352,14 +468,33 @@ def build_timeline(lines, voice_paths, cfg, narrator=None, progress=None,
     # ---- narration text phrases
     eff_text = dict(text_settings if text_settings is not None
                     else pack.text_style)
+    if not is_b1:
+        # Migrate the exact legacy karaoke defaults (white/yellow,
+        # 58px, 8 words) saved in old configs to the B1 caption
+        # design Shoyeb asked for.  Any custom colour/size he chose
+        # is preserved; only the untouched old default combo moves.
+        def _is(value, rgb):
+            return textanim._rgb(value, None) == rgb
+        if _is(eff_text.get("text_color"), (255, 255, 255)) and \
+                _is(eff_text.get("spoken_color"), (255, 213, 0)):
+            eff_text["text_color"] = textanim.B1_INK
+            eff_text["spoken_color"] = textanim.B1_RED
+            if eff_text.get("font_size") in (58, None):
+                eff_text["font_size"] = 48
+            if eff_text.get("words_per_phrase") in (8, None):
+                eff_text["words_per_phrase"] = 7
+            if eff_text.get("y_pct") in (92.8, None):
+                eff_text["y_pct"] = 91.5
+        eff_text["style"] = "b1_caption"
     eff_text["canvas_w"], eff_text["canvas_h"] = canvas
     if canvas[1] > canvas[0]:        # 9:16: fit text to portrait frame
-        eff_text["max_width"] = min(eff_text.get("max_width", 1520),
-                                    canvas[0] - 140)
-        if "y_pct" not in (text_settings or {}):
-            eff_text["y_pct"] = 100.0 * (canvas[1] - 120) / canvas[1]
+        eff_text["max_width"] = min(eff_text.get("max_width", 1500),
+                                    canvas[0] - 120)
+        if "y_pct" not in (text_settings or {}) or \
+                eff_text.get("y_pct") == 91.5:
+            eff_text["y_pct"] = 93.6
         eff_text["words_per_phrase"] = min(
-            eff_text.get("words_per_phrase", 8), 5)
+            eff_text.get("words_per_phrase", 7), 5)
     animator = textanim.TextAnimator(eff_text)
     for i, ln in enumerate([] if is_b1 else lines):
         if ln.kind != "narration" or ln.endcard:
@@ -367,12 +502,12 @@ def build_timeline(lines, voice_paths, cfg, narrator=None, progress=None,
         nxt = starts[lines[i + 1].id] if i + 1 < len(lines) else None
         animator.add_line(line_words[ln.id], starts[ln.id] + durations[ln.id], nxt)
     phrase_data = []
-    for ph, (fnt, size, rows), end in animator.phrases:
+    for ph, layout, end in animator.phrases:
         phrase_data.append(dict(
             words=[dict(text=w["text"], start=w["start"], end=w["end"])
                    for w in ph],
-            size=size, end=end,
-            rows=[[(w["text"], x, ww) for (w, x, ww) in row] for row in rows]))
+            size=layout["size"], end=end,
+            rows=layout["rows"], widths=layout["widths"]))
 
     # ---- mouth speaker per line
     line_spans = []
@@ -433,8 +568,154 @@ def build_timeline(lines, voice_paths, cfg, narrator=None, progress=None,
                     speaker=ln.speaker.strip().lower(),
                     shot_id=ln.shot_id))
 
+    # ---- B1-style info cards at key narration beats (family drama).
+    # One card per line maximum, entering at the spoken keyword and
+    # exiting cleanly before the next card.  Position is chosen at
+    # render time to avoid faces/bubbles.
+    cards = []
+    if not is_b1:
+        for ln in lines:
+            if ln.endcard:
+                continue
+            # Strongest story beat wins, not merely the first keyword:
+            # "That night I found the divorce papers" cards the papers,
+            # not the night.  Lower number = stronger beat.
+            priority = {"Divorce papers": 0, "Anniversary": 1,
+                        "Leaving": 2, "Tomorrow": 3, "First smile": 4,
+                        "She laughed": 5, "Silence": 6, "Scared": 7,
+                        "Breakfast": 8, "Coffee": 9, "Phone": 10,
+                        "Played again": 11, "Home early": 12,
+                        "Months": 13, "That night": 30}
+            found, found_rank = None, None
+            for wi, w in enumerate(line_words[ln.id]):
+                wt = w["text"].strip(".,!?;:'\"").lower()
+                for keys, icon, card, sub, suppress in CARD_KEYWORDS:
+                    if wt in keys:
+                        rank = (priority.get(card, 20), wi)
+                        if found_rank is None or rank < found_rank:
+                            found_rank = rank
+                            found = dict(icon=icon, card=card, sub=sub,
+                                         suppress=suppress,
+                                         start=w["start"] - 0.03,
+                                         word=wt)
+                        break
+            if found and found["card"] == "Breakfast" and \
+                    "never" in ln.text.lower():
+                found["card"] = "Never cook"
+                found["sub"] = "you never cook"
+            if found is None:
+                emo = ln.emotions.get("_speaker") or \
+                    next((e for n, e in ln.emotions.items()
+                          if n != "_speaker"), None)
+                if emo in EMOTION_CARDS:
+                    icon, card, sub = EMOTION_CARDS[emo]
+                    found = dict(icon=icon, card=card, sub=sub,
+                                 suppress=None,
+                                 start=starts[ln.id] + 0.08, word=emo)
+            if found:
+                line_end = starts[ln.id] + durations[ln.id]
+                cards.append(dict(
+                    **found,
+                    end=min(line_end + 0.45, found["start"] + 2.7),
+                    shot_id=ln.shot_id, line_id=ln.id,
+                    speaker=ln.speaker.strip().lower(),
+                    index=len(cards)))
+        for i, card in enumerate(cards):
+            if i + 1 < len(cards):
+                card["end"] = min(card["end"],
+                                   cards[i + 1]["start"] - 0.08)
+            card["end"] = max(card["end"], card["start"] + 0.55)
+        # A card already says it: drop the duplicate symbolic icon.
+        suppress_at = {(c["line_id"], c["suppress"]) for c in cards
+                       if c.get("suppress")}
+        if suppress_at:
+            kept = []
+            for ov in overlays:
+                # overlay has no line_id; match by shot + time window
+                dup = any(c["shot_id"] == ov["shot_id"]
+                          and c.get("suppress") == ov["kind"]
+                          and abs(c["start"] - ov["start"]) < 1.2
+                          for c in cards)
+                if not dup:
+                    kept.append(ov)
+            overlays = kept
+
+    # ---- slide animation tracks, synced to narration beats.
+    # Characters slide in at shot start, then reposition in small
+    # steps at each line: the focus character moves toward the scene
+    # centre/other character, the rest ease back.  No looping motion,
+    # no sway, no limb animation — translation only, on the beat.
+    slide_tracks = {}
+    if not is_b1:
+        by_id = {ln.id: ln for ln in lines}
+        for shot_idx, shot in enumerate(shots):
+            if shot["endcard"] or not shot["placed"]:
+                continue
+            placed = shot["placed"]
+            centre = sum(p["cx"] for p in placed) / len(placed)
+            tracks = {p["name"]: [] for p in placed}
+            targets = {p["name"]: 0.0 for p in placed}
+            shot_lines = [by_id[lid] for lid in shot.get("line_ids", [])]
+            for li, ln in enumerate(shot_lines):
+                # focus: dialogue/thought speaker, else emotion-tagged
+                # character, else narrator, else a mentioned character
+                focus = None
+                if ln.kind in ("dialogue", "thought"):
+                    cand = ln.speaker.strip().lower()
+                    if cand in tracks:
+                        focus = cand
+                if focus is None:
+                    for name in ln.emotions:
+                        if name in tracks:
+                            focus = name
+                            break
+                if focus is None:
+                    cand = ln.speaker.strip().lower()
+                    if cand in tracks:
+                        focus = cand
+                if focus is None:
+                    low = ln.text.lower()
+                    for p in placed:
+                        if p["name"] in low:
+                            focus = p["name"]
+                            break
+                if focus is None and placed:
+                    focus = placed[0]["name"]
+                line_t = starts[ln.id]
+                for p in placed:
+                    name = p["name"]
+                    pose = p["pose"]
+                    amp = 26.0 if pose.startswith("standing") else \
+                        15.0 if pose.startswith("seated") else 8.0
+                    if name == focus:
+                        direction = 1.0 if p["cx"] < centre else \
+                            -1.0 if p["cx"] > centre else \
+                            (1.0 if shot_idx % 2 == 0 else -1.0)
+                        # Alternate a little by line so consecutive
+                        # beats visibly step, without drifting away.
+                        target = direction * amp * (1.0 if li % 2 == 0
+                                                    else 0.45)
+                    else:
+                        direction = -1.0 if p["cx"] < centre else 1.0
+                        target = direction * amp * 0.32
+                    if li == 0:
+                        # Slide in from the nearest side at shot start.
+                        entry = -118.0 if p["cx"] < 960 else 118.0
+                        if pose.startswith("seated"):
+                            entry *= 0.55
+                        elif pose == "lying-bed":
+                            entry *= 0.35
+                        tracks[name].append((shot["start"], entry))
+                        tracks[name].append((shot["start"] + 0.58, target))
+                    else:
+                        tracks[name].append((line_t, targets[name]))
+                        tracks[name].append((line_t + 0.46, target))
+                    targets[name] = target
+            slide_tracks[shot["shot_id"]] = tracks
+
     timeline = dict(
-        b1=b1_data, language=language, overlays=overlays,
+        b1=b1_data, language=language, overlays=overlays, cards=cards,
+        slide_tracks=slide_tracks, transition=transition,
         total=total, n_frames=n_frames, env=env, combined=combined, sr=sr,
         shots=shots, tracks=track_data, bubbles=bubbles,
         phrases=phrase_data, line_spans=line_spans,
@@ -449,10 +730,10 @@ class FrameRenderer:
         self.tl = tl
         self.pack = packs.get_pack(tl.get("pack_id"))
         self.canvas = tuple(tl.get("canvas") or (W, H))
-        self.base_cache = {}
+        self.layer_cache = {}
         self.head_cache = {}
         self.bubble_cache = {}
-        self.text_cache = {}
+        self.card_cache = {}
         self.overlay_cache = {}
         self.tracks = {}
         for name, td in tl["tracks"].items():
@@ -464,16 +745,11 @@ class FrameRenderer:
         self.animator = textanim.TextAnimator(tl["text_settings"])
         self.animator.phrases = []
         for ph in tl["phrases"]:
-            fnt = fonts.load_font(ph["size"],
-                                  tl["text_settings"].get("font"))
-            rows = [[(dict(text=txt, start=0, end=0), x, ww)
-                     for (txt, x, ww) in row] for row in ph["rows"]]
-            # restore real word times into row word dicts
-            flat = [w for row in rows for (w, x, ww) in row]
-            for wdict, src in zip(flat, ph["words"]):
-                wdict["start"], wdict["end"] = src["start"], src["end"]
-            self.animator.phrases.append(
-                (ph["words"], (fnt, ph["size"], rows), ph["end"]))
+            layout = dict(
+                font=fonts.load_font(ph["size"],
+                                     tl["text_settings"].get("font")),
+                size=ph["size"], rows=ph["rows"], widths=ph["widths"])
+            self.animator.phrases.append((ph["words"], layout, ph["end"]))
 
     def _shot(self, t):
         for shot in self.tl["shots"]:
@@ -481,25 +757,48 @@ class FrameRenderer:
                 return shot
         return self.tl["shots"][-1]
 
-    def _base(self, shot):
+    def _shot_index(self, shot):
+        for i, s in enumerate(self.tl["shots"]):
+            if s["shot_id"] == shot["shot_id"] and s["start"] == shot["start"]:
+                return i
+        return 0
+
+    def _layers(self, shot):
         key = shot["shot_id"]
-        if key not in self.base_cache:
-            im, anchors = scenes.make_base(
+        if key not in self.layer_cache:
+            layers = scenes.make_layers(
                 shot["template"], shot["tod"], shot["placed"],
                 templates=self.pack.templates,
                 characters=self.pack.characters,
                 canvas=self.canvas)
             if shot["endcard"]:
                 style = self.pack.end_card
-                d = ImageDraw.Draw(im)
-                d.rectangle([0, 0, self.canvas[0], self.canvas[1]],
-                            fill=tuple(style["bg"]))
+                bg = Image.new("RGB", self.canvas, tuple(style["bg"]))
+                d = ImageDraw.Draw(bg)
+                # Soft radial-feel backdrop + red B1 accent rule.
+                cw, ch = self.canvas
+                for scale, col in ((1.0, (34, 40, 58)),
+                                   (0.72, (42, 50, 70)),
+                                   (0.45, (52, 60, 82))):
+                    d.ellipse([cw / 2 - cw * 0.42 * scale,
+                               ch / 2 - ch * 0.42 * scale,
+                               cw / 2 + cw * 0.42 * scale,
+                               ch / 2 + ch * 0.42 * scale], fill=col)
                 fnt = fonts.load_font(style["font_size"])
-                d.text((self.canvas[0] / 2, self.canvas[1] / 2),
-                       shot["endcard_text"] or style["default_text"],
-                       font=fnt, fill=tuple(style["fg"]), anchor="mm")
-            self.base_cache[key] = (im, anchors)
-        return self.base_cache[key]
+                text = shot["endcard_text"] or style["default_text"]
+                d.text((cw / 2, ch / 2 - 24), text, font=fnt,
+                       fill=tuple(style["fg"]), anchor="mm")
+                tw = d.textlength(text, font=fnt)
+                d.line([cw / 2 - tw / 2, ch / 2 + 52,
+                        cw / 2 + tw / 2, ch / 2 + 52],
+                       fill=(236, 67, 56), width=7)
+                layers["background"] = bg
+                layers["bodies"] = []
+                layers["front"] = Image.new("RGBA", self.canvas,
+                                            (0, 0, 0, 0))
+                layers["front_shadow"] = layers["front"]
+            self.layer_cache[key] = layers
+        return self.layer_cache[key]
 
     def _head(self, name, p, mouth_open, blink):
         ch = rig.character(name, self.pack.characters)
@@ -511,20 +810,36 @@ class FrameRenderer:
                                         ch["female"], p, mouth_open, blink,
                                         bow=ch["bow"])
             size = ch["head_scale"]
-            layer = layer.resize((size, size), Image.BILINEAR)
+            layer = layer.resize((size, size), Image.LANCZOS)
             if len(self.head_cache) > 4000:
                 self.head_cache.clear()
             self.head_cache[key] = layer
         return layer
 
-    def frame(self, f):
+    def _slide_dx(self, shot, name, t):
+        """Narration-beat slide offset (px) for one character."""
+        keys = (self.tl.get("slide_tracks") or {}).get(
+            shot["shot_id"], {}).get(name) or []
+        if not keys:
+            return 0.0
+        if t <= keys[0][0]:
+            return keys[0][1]
+        for (t0, x0), (t1, x1) in zip(keys, keys[1:]):
+            if t0 <= t <= t1:
+                u = _clamp01((t - t0) / max(0.01, t1 - t0))
+                # smoothstep: gentle start/stop, no bounce/sway
+                u = u * u * (3 - 2 * u)
+                return x0 + (x1 - x0) * u
+        return keys[-1][1]
+
+    def _scene_frame(self, shot, t):
+        """Background + sliding bodies/heads + front furniture +
+        symbolic overlays, with gentle camera push-in.  Cards,
+        bubbles and captions are drawn afterwards, fixed to frame."""
         tl = self.tl
-        t = f / FPS
-        if tl.get("b1"):
-            return b1mod.draw_frame(tl, t, tl["text_settings"])
-        shot = self._shot(t)
-        base, anchors = self._base(shot)
-        im = base.copy()
+        layers = self._layers(shot)
+        anchors = layers["anchors"]
+        im = layers["background"].copy()
         if shot["endcard"]:
             return im
         # current mouth speaker
@@ -533,7 +848,16 @@ class FrameRenderer:
             if span["start"] <= t <= span["end"]:
                 mouth_name = span["mouth"]
                 break
-        env = float(tl["env"][f]) if f < len(tl["env"]) else 0.0
+        f = int(round(t * FPS))
+        env = float(tl["env"][f]) if 0 <= f < len(tl["env"]) else 0.0
+        offsets = {}
+        for body in layers["bodies"]:
+            name = body["name"]
+            dx = self._slide_dx(shot, name, t)
+            offsets[name] = dx
+            ox, oy = body["offset"]
+            im.paste(body["layer"], (int(ox + dx), int(oy)),
+                     body["layer"])
         for p in shot["placed"]:
             name = p["name"]
             anchor = anchors[name]
@@ -552,12 +876,18 @@ class FrameRenderer:
             size = int(rig.character(name, self.pack.characters)
                        ["head_scale"] * anchor.get("scale", 1.0))
             if size != layer.width:
-                layer = layer.resize((size, size), Image.BILINEAR)
+                layer = layer.resize((size, size), Image.LANCZOS)
             hx, hy = anchor["head"]
+            hx += offsets.get(name, 0.0)
             im.paste(layer, (int(hx - size / 2),
                              int(hy + params["dy"] - size / 2)), layer)
-        # symbolic overlays pop in at their spoken keyword moment,
-        # beside the speaker's head (zoom with the scene layer)
+        # Front furniture over bodies (table/counter/blanket/door),
+        # with its soft shadow.
+        im.paste(layers["front_shadow"], (0, 10),
+                 layers["front_shadow"])
+        im.paste(layers["front"], (0, 0), layers["front"])
+        # Symbolic overlays slide/pop in at their spoken keyword,
+        # beside the speaker's head (following the character slide).
         for ov in tl.get("overlays") or []:
             if ov["shot_id"] != shot["shot_id"]:
                 continue
@@ -567,9 +897,10 @@ class FrameRenderer:
             if not anchor:
                 continue
             hx, hy = anchor["head"]
+            hx += offsets.get(ov["speaker"], 0.0)
             side = 1 if hx < self.canvas[0] / 2 else -1
-            ox, oy = hx + side * 215, hy - 175
-            p = _clamp01((t - ov["start"]) / 0.35)
+            ox, oy = hx + side * 205, hy - 168
+            p = _clamp01((t - ov["start"]) / 0.34)
             scale = 0.45 + 0.55 * _ease_back(p, s=2.2)
             alpha = min(_clamp01(p / 0.45),
                         _clamp01((ov["end"] - t) / 0.3))
@@ -583,21 +914,24 @@ class FrameRenderer:
             layer = icon.resize((nw, nw), Image.BILINEAR)
             if alpha < 0.99:
                 layer = textanim.fade(layer, round(alpha, 2))
-            rise = 26 * (1 - _ease_out(p))
-            im.paste(layer, (int(ox - nw / 2), int(oy - nw / 2 - rise)),
+            slide = side * 54 * (1 - _ease_out(p))
+            rise = 24 * (1 - _ease_out(p))
+            im.paste(layer,
+                     (int(ox - nw / 2 + slide), int(oy - nw / 2 - rise)),
                      layer)
-        # gentle camera push-in over the shot (scene layer only;
-        # bubbles + narration text stay fixed). Hard cuts between
-        # shots stay — zoom resets each shot.
+        # Gentle camera push-in over the shot (scene layer only;
+        # cards/bubbles/caption stay fixed to the frame).
         local = t - shot["start"]
         dur = max(0.1, shot["end"] - shot["start"])
-        zoom = 1.0 + 0.07 * _ease_out(local / dur)
+        zoom = 1.0 + 0.045 * _ease_out(local / dur)
         if zoom > 1.002:
-            heads = [anchors[p["name"]]["head"] for p in shot["placed"]
-                     if p["name"] in anchors]
+            heads = [(anchors[p["name"]]["head"][0]
+                      + offsets.get(p["name"], 0.0),
+                      anchors[p["name"]]["head"][1])
+                     for p in shot["placed"] if p["name"] in anchors]
             if heads:
                 fx = sum(h[0] for h in heads) / len(heads)
-                fy = sum(h[1] for h in heads) / len(heads) + 60
+                fy = sum(h[1] for h in heads) / len(heads) + 70
             else:
                 fx, fy = self.canvas[0] / 2, self.canvas[1] / 2
             cw, ch = self.canvas
@@ -606,8 +940,155 @@ class FrameRenderer:
             y0 = min(max(fy - vh / 2, 0), ch - vh)
             im = im.crop((int(x0), int(y0), int(x0 + vw),
                           int(y0 + vh))).resize((cw, ch), Image.BILINEAR)
-        # bubbles POP IN at their spoken moment (overshoot scale
-        # anchored at the tail), then hold, then fade
+        return im
+
+    def _card_position(self, shot, card, card_w, card_h, t):
+        """Pick a card corner that does not cover faces.
+
+        Candidates are scored by overlap with head boxes (including
+        slide offset) and a mild preference for the side opposite
+        the speaker / top corners."""
+        layers = self._layers(shot)
+        anchors = layers["anchors"]
+        cw, ch = self.canvas
+        margin = 54
+        candidates = [
+            (margin, 58),
+            (cw - margin - card_w, 58),
+            (margin, int(ch * 0.34)),
+            (cw - margin - card_w, int(ch * 0.34)),
+        ]
+        if ch > cw:      # portrait: top corners only, heads are lower
+            candidates = candidates[:2] + [(margin, 420),
+                                           (cw - margin - card_w, 420)]
+        head_boxes = []
+        for p in shot["placed"]:
+            anchor = anchors.get(p["name"])
+            if not anchor:
+                continue
+            hx, hy = anchor["head"]
+            hx += self._slide_dx(shot, p["name"], t)
+            r = 175 * anchor.get("scale", 1.0)
+            head_boxes.append((hx - r, hy - r, hx + r, hy + r))
+        speaker = anchors.get(card.get("speaker"))
+        best, best_score = candidates[0], None
+        for idx, (x, y) in enumerate(candidates):
+            score = idx * 9000          # prefer top corners
+            for hx0, hy0, hx1, hy1 in head_boxes:
+                ox = max(0, min(x + card_w, hx1) - max(x, hx0))
+                oy = max(0, min(y + card_h, hy1) - max(y, hy0))
+                score += ox * oy * 4
+            if speaker:
+                # prefer the side away from the speaker's face
+                if (x + card_w / 2 < cw / 2) == \
+                        (speaker["head"][0] < cw / 2):
+                    score += 26000
+            if best_score is None or score < best_score:
+                best, best_score = (x, y), score
+        return best
+
+    def _draw_cards(self, im, shot, t):
+        for card in self.tl.get("cards") or []:
+            if card["shot_id"] != shot["shot_id"]:
+                continue
+            if not (card["start"] <= t <= card["end"]):
+                continue
+            portrait = self.canvas[1] > self.canvas[0]
+            card_w = 400 if portrait else 372
+            key = (card["icon"], card["card"], card["sub"],
+                   card["index"] % 2, card_w)
+            layer0 = self.card_cache.get(key)
+            if layer0 is None:
+                meta = dict(icon=card["icon"], card=card["card"],
+                            sub=card["sub"], headline=card["card"],
+                            index=card["index"])
+                layer0 = b1mod.card_layer(meta, card_w)
+                self.card_cache[key] = layer0
+            x, y = self._card_position(shot, card, card_w,
+                                       layer0.height, t)
+            # Float/slide in from the nearest edge with overshoot,
+            # hold, then slide/fade out cleanly.
+            p_in = _clamp01((t - card["start"]) / 0.42)
+            p_out = _clamp01((card["end"] - t) / 0.30)
+            e = _ease_back(p_in)
+            scale = 0.82 + 0.18 * e
+            nw = max(8, int(card_w * scale))
+            nh = max(8, int(layer0.height * scale))
+            from_left = x + card_w / 2 < self.canvas[0] / 2
+            slide_x = (-150 if from_left else 150) * (1 - _ease_out(p_in))
+            slide_x += (120 if from_left else -120) * (1 - p_out) \
+                if p_out < 1 else 0
+            slide_y = 44 * (1 - e) + 26 * (1 - p_out)
+            alpha = min(_clamp01(p_in / 0.55), p_out)
+            if alpha <= 0.01:
+                continue
+            # Growing soft shadow under the card.
+            if alpha > 0.03:
+                shadow = Image.new("RGBA", (nw, nh), (0, 0, 0, 0))
+                ImageDraw.Draw(shadow).rounded_rectangle(
+                    [8, 12, nw - 8, nh - 2], radius=20,
+                    fill=(54, 42, 28, int(76 * alpha)))
+                shadow = shadow.filter(ImageFilter.GaussianBlur(9))
+                im.paste(shadow,
+                         (int(x + (card_w - nw) / 2 + slide_x),
+                          int(y + (layer0.height - nh) / 2 + slide_y + 10)),
+                         shadow)
+            layer = layer0.resize((nw, nh), Image.BILINEAR)
+            if alpha < 0.99:
+                layer = textanim.fade(layer, round(alpha, 2))
+            im.paste(layer,
+                     (int(x + (card_w - nw) / 2 + slide_x),
+                      int(y + (layer0.height - nh) / 2 + slide_y)),
+                     layer)
+
+    def frame(self, f):
+        tl = self.tl
+        t = f / FPS
+        if tl.get("b1"):
+            return b1mod.draw_frame(tl, t, tl["text_settings"])
+        shot = self._shot(t)
+        im = self._scene_frame(shot, t)
+        # Smooth shot transition (slide/fade; "cut" in backend config
+        # restores hard cuts).  UI layers below are not transitioned.
+        mode = tl.get("transition") or "slide"
+        idx = self._shot_index(shot)
+        local = t - shot["start"]
+        if mode != "cut" and idx > 0 and local < 0.48:
+            prev = tl["shots"][idx - 1]
+            prev_im = self._scene_frame(
+                prev, max(prev["start"], prev["end"] - 1.0 / FPS))
+            u = _ease_out(local / 0.48)
+            cw, ch = self.canvas
+            if mode == "fade":
+                im = Image.blend(prev_im, im, u)
+            else:
+                # New scene slides in; old scene slides out the other
+                # way, with a soft shadow seam between them.
+                direction = 1 if idx % 2 == 1 else -1
+                canvas = Image.new("RGB", self.canvas, (30, 30, 36))
+                prev_x = int(-direction * cw * 0.34 * u)
+                cur_x = int(direction * cw * (1 - u))
+                canvas.paste(prev_im, (prev_x, 0))
+                seam = Image.new("RGBA", (70, ch), (0, 0, 0, 0))
+                sd = ImageDraw.Draw(seam)
+                for i in range(70):
+                    a = int(120 * (1 - i / 70))
+                    sd.line([i, 0, i, ch], fill=(40, 32, 24, a))
+                if direction > 0:
+                    seam = seam.transpose(Image.FLIP_LEFT_RIGHT)
+                    canvas.paste(seam, (cur_x - 70, 0), seam)
+                else:
+                    canvas.paste(seam, (cur_x + cw, 0), seam)
+                canvas.paste(im, (cur_x, 0))
+                im = canvas
+        if shot["endcard"]:
+            return im
+        layers = self._layers(shot)
+        anchors = layers["anchors"]
+        # B1-style info cards at key beats (never over faces).
+        self._draw_cards(im, shot, t)
+        # Bubbles pop/slide in at their spoken moment, anchored at
+        # the tail; bubble centre follows the speaker's slide.
         for b in tl["bubbles"]:
             if b["shot_id"] != shot["shot_id"]:
                 continue
@@ -620,31 +1101,39 @@ class FrameRenderer:
             anchor = anchors.get(b["speaker"])
             if anchor:
                 hx, hy = anchor["head"]
-                cx, cy, tail = hx, hy - 235, (hx, hy - 95)
+                hx += self._slide_dx(shot, b["speaker"], t)
+                # Keep the bubble above the face; in portrait there is
+                # room higher up, so lift it further from the head.
+                lift = 300 if self.canvas[1] > self.canvas[0] else 252
+                cx, cy, tail = hx, hy - lift, (hx, hy - 105)
             else:      # voice-only speaker (boss): top centre
-                cx, cy, tail = (self.canvas[0] / 2, 150,
-                                (self.canvas[0] / 2, 320))
-            key = (b["kind"], b["text"], int(cx), int(cy))
+                cx, cy, tail = (self.canvas[0] / 2, 170,
+                                (self.canvas[0] / 2, 340))
+            key = (b["kind"], b["text"], int(cx), int(cy),
+                   self.canvas)
             cached = self.bubble_cache.get(key)
             if cached is None:
                 cached = textanim.bubble_layer(
                     b["kind"], b["text"], cx, cy, tail,
                     canvas_w=self.canvas[0], canvas_h=self.canvas[1])
+                if len(self.bubble_cache) > 300:
+                    self.bubble_cache.clear()
                 self.bubble_cache[key] = cached
             layer, offset = cached
             p = _clamp01((t - b["start"]) / 0.3)
             if p < 1.0:
-                scale = 0.55 + 0.45 * _ease_back(p, s=2.0)
+                scale = 0.62 + 0.38 * _ease_back(p, s=2.0)
                 nw = max(8, int(layer.width * scale))
                 nh = max(8, int(layer.height * scale))
-                # anchor the pop at the tail point inside the layer
                 tx = (tail[0] - offset[0]) * scale
                 ty = (tail[1] - offset[1]) * scale
                 layer = layer.resize((nw, nh), Image.BILINEAR)
-                offset = (int(tail[0] - tx), int(tail[1] - ty))
+                offset = (int(tail[0] - tx),
+                          int(tail[1] - ty + 22 * (1 - _ease_out(p))))
             if alpha < 0.99:
                 layer = textanim.fade(layer, round(alpha, 2))
             im.paste(layer, offset, layer)
+        # B1-design caption chunk (bottom-centre by default).
         self.animator.draw(im, t)
         return im
 

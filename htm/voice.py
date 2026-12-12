@@ -58,10 +58,14 @@ DEFAULT_CONFIG = {
         "hf_home": ".cache/huggingface",
     },
     "render": {"width": 1920, "height": 1080, "fps": 30, "crf": 18,
-               "preset": "veryfast", "gap": 0.35, "tail": 0.8},
-    "text": {"enabled": True, "font_size": 58, "words_per_phrase": 8,
-             "x_pct": 50.0, "y_pct": 92.8, "text_color": "#ffffff",
-             "spoken_color": "#ffd500", "font": "dejavu"},
+               "preset": "veryfast", "gap": 0.35, "tail": 0.8,
+               # Family Drama shot transition: slide (default),
+               # fade, or cut (hard cuts, backend option).
+               "transition": "slide"},
+    # B1 caption design: bold ink chunk + red accent rule.
+    "text": {"enabled": True, "font_size": 48, "words_per_phrase": 7,
+             "x_pct": 50.0, "y_pct": 91.5, "text_color": "#25231f",
+             "spoken_color": "#ec4338", "font": "dejavu"},
     # B1 scene art: "auto" = free AI scenes when a Cloudflare key is
     # configured, library fallback per line; "ai" = same, explicit;
     # "library" = bundled 72 scenes only (offline).
@@ -131,6 +135,10 @@ def clone_ref(cfg):
         cfg.get("moss", {}).get("ref_wav")
         or cfg["chatterbox"]["ref_wav"])
     if os.path.exists(configured):
+        # Explicitly configuring the bundled sample is still the
+        # built-in voice (cache identity + dashboard wording).
+        if os.path.realpath(configured) == os.path.realpath(DEFAULT_REF_WAV):
+            return configured, "builtin"
         return configured, "user"
     if os.path.exists(DEFAULT_REF_WAV):
         return DEFAULT_REF_WAV, "builtin"

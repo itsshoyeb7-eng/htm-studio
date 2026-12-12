@@ -488,9 +488,11 @@ cursor:crosshair;touch-action:none;
 background:linear-gradient(180deg,#7ec8e3 0%,#bfe3f2 55%,#8a6f4d 56%,#6e573c 100%)}
 #subpreview.vert{width:118px;aspect-ratio:9/16}
 #subtext{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;
-font-weight:800;text-shadow:1.5px 1.5px 0 #000,-1.5px 1.5px 0 #000,
-1.5px -1.5px 0 #000,-1.5px -1.5px 0 #000;cursor:grab;user-select:none;
-padding:2px 4px}
+font-weight:800;color:#25231f;background:rgba(255,250,238,.88);
+padding:5px 12px 9px;border-radius:12px;box-shadow:0 4px 14px rgba(54,42,28,.25);
+cursor:grab;user-select:none;touch-action:none}
+#subhl{display:block;height:4px;border-radius:3px;background:#ec4338;
+margin:3px 12% 0}
 #subtext:active{cursor:grabbing}
 input[type=color]{width:52px;height:38px;border:1px solid var(--line);
 border-radius:8px;background:#12141a;padding:2px;cursor:pointer}
@@ -587,7 +589,11 @@ input[type=range]{width:100%;accent-color:var(--acc)}
       <div class="badges" id="badges" style="margin:0 0 6px"></div>
       <h3>Text animation &amp; render</h3>
       <div class="row">
-        <div><label>Words per phrase</label><input type="number" id="wpp" value="8" min="3" max="14"></div>
+        <div><label>Words per caption chunk</label><input type="number" id="wpp" value="7" min="3" max="14"></div>
+        <div><label>Shot transition</label>
+          <select id="transition"><option value="slide">Slide (smooth)</option>
+          <option value="fade">Fade</option>
+          <option value="cut">Hard cut</option></select></div>
       </div>
       <div class="row">
         <div><label>Quality</label>
@@ -647,22 +653,22 @@ input[type=range]{width:100%;accent-color:var(--acc)}
   <div class="card"><h2>Subtitle text</h2>
     <label style="color:var(--ink);font-size:14px;margin-top:0">
       <input type="checkbox" id="subenabled" checked>
-      <b>Subtitle / text animation</b> — word-by-word narration text
+      <b>Subtitle / text animation</b> — B1-style caption chunks
       <span class="hint">(off = no narration text; bubbles still
       show)</span></label>
     <div id="subcontrols"><div class="subrow">
       <div>
-        <div id="subpreview"><div id="subtext">She missed <span id="subhl">this</span>.</div></div>
+        <div id="subpreview"><div id="subtext">She missed this.<span id="subhl"></span></div></div>
         <div class="hint" id="subpos" style="max-width:250px"></div>
       </div>
       <div class="subgrid">
         <div><label>Text colour</label>
-          <input type="color" id="textcolor" value="#ffffff"></div>
-        <div><label>Spoken-word colour</label>
-          <input type="color" id="hlcolor" value="#ffd500"></div>
+          <input type="color" id="textcolor" value="#25231f"></div>
+        <div><label>Accent-rule colour</label>
+          <input type="color" id="hlcolor" value="#ec4338"></div>
         <div><label>Font</label><select id="subfont"></select></div>
         <div><label>Size <span id="subsizeval"></span></label>
-          <input type="range" id="subsize" min="36" max="84" value="58"></div>
+          <input type="range" id="subsize" min="36" max="84" value="48"></div>
       </div>
     </div></div>
   </div>
@@ -673,7 +679,7 @@ const $=id=>document.getElementById(id);
 let INFO=null, pollTimer=null, currentPack=null, prevSample=null;
 let voiceUploadId=null, voiceUploadName=null;
 let scriptOk=false, jobRunning=false;
-let subX=50, subY=92.8;
+let subX=50, subY=91.5;
 function hex(c){ if(!c) return '#ffffff'; if(typeof c==='string') return c;
   return '#'+c.map(v=>Math.round(v).toString(16).padStart(2,'0')).join(''); }
 function subState(){ return {enabled:$('subenabled').checked,
@@ -686,7 +692,7 @@ function drawSubPreview(){
   pv.classList.toggle('vert', ratio()==='9:16');
   tx.style.left=subX+'%'; tx.style.top=subY+'%';
   tx.style.color=$('textcolor').value;
-  $('subhl').style.color=$('hlcolor').value;
+  $('subhl').style.background=$('hlcolor').value;
   const pw=pv.clientWidth||250;
   tx.style.fontSize=Math.min(20,Math.max(9,
     $('subsize').value*pw/(ratio()==='9:16'?1080:1920)*1.8))+'px';
@@ -931,7 +937,7 @@ $('gen').addEventListener('click',async()=>{
     scene_art:sceneArt(),
     scene:$('scene').value.trim()||null,no_verify:$('noverify').checked,
     text:subState(),
-    render:{width:w,height:h,fps:+$('fps').value,crf:+$('crf').value}};
+    render:{width:w,height:h,fps:+$('fps').value,crf:+$('crf').value,transition:$('transition').value}};
   const r=await (await fetch('/api/generate',{method:'POST',
     headers:{'Content-Type':'application/json'},
     body:JSON.stringify(payload)})).json();
