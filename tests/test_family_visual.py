@@ -36,6 +36,19 @@ assert texts[0] == "I forgot our anniversary.", texts
 assert all(len(c) <= 9 for c in chunks), texts
 assert textanim.DEFAULT_SETTINGS["text_color"] == textanim.B1_INK
 assert textanim.DEFAULT_SETTINGS["spoken_color"] == textanim.B1_RED
+# Shoyeb caption design: bold Fredoka animation font, no bg, no rule
+assert textanim.DEFAULT_SETTINGS["font"] == "fredoka"
+from htm import fonts as _fonts
+assert _fonts.load_font(48, "fredoka").getname()[0] == "Fredoka"
+_anim = textanim.TextAnimator(dict(textanim.DEFAULT_SETTINGS))
+_anim.add_line(words_for("I forgot our anniversary again today."),
+               3.0, None)
+_chunk, _layout, _end = _anim.phrases[0]
+_layer, _off = _anim._render_layer(_chunk, _layout, 1.0, 1.0, 1.0)
+# corners fully transparent: no background wash/pill block
+for _xy in ((2, 2), (_layer.width - 3, 2), (2, _layer.height - 3),
+            (_layer.width - 3, _layer.height - 3)):
+    assert _layer.getpixel(_xy)[3] == 0, _xy
 
 # --- timeline with fake voice/timings
 pack = packs.get_pack("animated-family-drama")
@@ -61,10 +74,18 @@ assert "Divorce papers" in card_words, card_words
 # cards enter at/after their line start and exit before the next card
 for a, b in zip(tl["cards"], tl["cards"][1:]):
     assert a["end"] <= b["start"] + 0.01, (a, b)
-# Mia has emotion tags in scenes 1-2, so she must be staged there
+# Narration-matched staging: 5 shots, picture follows the narration
+# (silence -> cooking/apron+Mia laughing -> playing -> Sarah smile
+# -> bedroom papers).  Mia enters only when the narration does.
+assert len(tl["shots"]) == 5, [s["template"] for s in tl["shots"]]
 shot_names = [{p["name"] for p in s["placed"]} for s in tl["shots"]]
-assert any("mia" in n for n in shot_names[:1]), shot_names
-assert any("mia" in n for n in shot_names[1:2]), shot_names
+assert "mia" not in shot_names[0], shot_names
+assert "mia" in shot_names[1] and "mia" in shot_names[2], shot_names
+poses = [{p["name"]: p["pose"] for p in s["placed"]}
+         for s in tl["shots"]]
+assert poses[1]["daniel"] == "standing-apron", poses   # cooking beat
+assert poses[4]["daniel"] == "standing", poses         # at the drawer
+assert poses[4]["sarah"] == "lying-bed", poses
 # slide tracks: entrance offset settles, then beat steps move
 tracks = tl["slide_tracks"]
 assert tracks, "slide tracks missing"
@@ -72,6 +93,10 @@ first = next(iter(tracks.values()))
 someone = next(iter(first.values()))
 assert abs(someone[0][1]) > 30, someone          # slides in
 assert abs(someone[1][1]) < 40, someone          # settles near place
+# slower pacing (Shoyeb: animations were a bit fast)
+assert someone[1][0] - someone[0][0] >= 0.8, someone
+assert render.PACE_CARD_IN > 0.42 and render.PACE_BUBBLE_POP > 0.30
+assert render.PACE_TRANSITION > 0.48 and render.PACE_PUSH_IN < 0.045
 # caption phrases are chunks with B1 layout rows
 assert tl["phrases"] and tl["phrases"][0]["rows"], tl["phrases"][:1]
 
