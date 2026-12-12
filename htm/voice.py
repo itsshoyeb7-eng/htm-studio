@@ -62,6 +62,21 @@ DEFAULT_CONFIG = {
     "text": {"enabled": True, "font_size": 58, "words_per_phrase": 8,
              "x_pct": 50.0, "y_pct": 92.8, "text_color": "#ffffff",
              "spoken_color": "#ffd500", "font": "dejavu"},
+    # B1 scene art: "auto" = free AI scenes when a Cloudflare key is
+    # configured, library fallback per line; "ai" = same, explicit;
+    # "library" = bundled 72 scenes only (offline).
+    "b1": {"scene_art": "auto", "seed": 42},
+    # Cloudflare Workers AI (free FLUX.1 schnell scene art). Account
+    # ID + token are created once by the user and pasted into the
+    # dashboard on their PC; stored only in local config.json.
+    "cloudflare": {
+        "account_id": "",
+        "account_id_env": "CLOUDFLARE_ACCOUNT_ID",
+        "api_token": "",
+        "api_token_env": "CLOUDFLARE_API_TOKEN",
+        "model": "@cf/black-forest-labs/flux-1-schnell",
+        "steps": 4,
+    },
 }
 
 
@@ -168,6 +183,18 @@ def config_status(cfg):
             "ready": ref_source != "missing",
         },
         "cache_lines": cached,
+        # B1 free AI scene art: booleans only, never the token itself
+        "cloudflare": {
+            "account_configured": bool(
+                os.environ.get((cfg.get("cloudflare") or {}).get(
+                    "account_id_env") or "CLOUDFLARE_ACCOUNT_ID")
+                or (cfg.get("cloudflare") or {}).get("account_id")),
+            "token_configured": bool(
+                os.environ.get((cfg.get("cloudflare") or {}).get(
+                    "api_token_env") or "CLOUDFLARE_API_TOKEN")
+                or (cfg.get("cloudflare") or {}).get("api_token")),
+        },
+        "b1_scene_art": (cfg.get("b1") or {}).get("scene_art", "auto"),
         "backend_setting": cfg["voice"].get("backend", "auto"),
         "language_setting": cfg["voice"].get("language", "en"),
         "languages": LANGUAGES,

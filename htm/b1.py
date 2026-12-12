@@ -18,8 +18,11 @@ measured from the delivered frames + build_manifest.py:
 
 Scene art comes from the bundled B1 art library (assets/b1-art/):
 the original builds' own AI-drawn scene illustrations plus new ones
-in the identical style, selected per line by keyword/emotion. The
-code-drawn actor remains only as a last-resort fallback.
+in the identical style, selected per line by keyword/emotion — or,
+in AI/Auto scene-art mode (htm.b1_ai_art), freshly generated per
+line via free Cloudflare Workers AI so any script gets its own
+scenes, with the library as per-line fallback. The code-drawn actor
+remains only as a last-resort fallback.
 
 Script: same line format as the family-drama pack, plus optional
 per-line override before a line:
@@ -159,6 +162,19 @@ def _cached_art(art_id):
     return _art_cache[art_id]
 
 
+def _cached_art_path(path):
+    """AI-generated scene art (cache/b1-ai-art/*.webp), same
+    transparent-RGBA shape as library art so layout is identical."""
+    if path not in _art_cache:
+        if len(_art_cache) > 24:
+            _art_cache.clear()
+        try:
+            _art_cache[path] = Image.open(path).convert("RGBA")
+        except Exception:
+            _art_cache[path] = None
+    return _art_cache[path]
+
+
 def plan_line(ln, index=0):
     """Derive the B1 shot meta for one parsed line (dict, picklable)."""
     meta = dict(getattr(ln, "b1", None) or {})
@@ -183,7 +199,10 @@ def plan_line(ln, index=0):
         prop=meta.get("prop") or meta.get("icon") or prop,
         emotion=meta.get("emotion") or emotion,
         pose=meta.get("pose") or pose, endcard=bool(ln.endcard),
-        art=meta.get("art") or select_art(text, emotion, index))
+        art=meta.get("art") or select_art(text, emotion, index),
+        # AI scene-art mode (htm.b1_ai_art) fills these in place;
+        # art_path None = use the library pick in `art` above.
+        art_path=None, art_source="library")
 
 
 def caption_chunks(words, line_start, line_end):
@@ -896,7 +915,8 @@ def draw_frame(tl, t, text_settings):
         dx += (dx_total / len(steps)) * _ease_out((local - b) / 0.22)
     settle = 40 * (1 - _ease_out(local / 0.35))
     ax, ay, aw, ah = actor_box
-    art = _cached_art(meta["art"]) if meta.get("art") else None
+    art = _cached_art_path(meta["art_path"]) if meta.get("art_path") \
+        else _cached_art(meta["art"]) if meta.get("art") else None
     if art is not None:
         # REAL B1 scene illustration, large on the right; pop/slide-in
         # at line start, then stepped translation at beats (no sway)

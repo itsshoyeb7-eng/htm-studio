@@ -24,7 +24,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
 
-from . import fonts, packs, script_parse, voice, voice_upload
+from . import b1_ai_art, fonts, packs, script_parse, voice, voice_upload
 
 TOOL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 JOBS_DIR = os.path.join(TOOL_DIR, "jobs")
@@ -96,7 +96,7 @@ def api_info(pack_id=None):
 
 
 def analyze(script_text, backend_req=None, pack_id=None,
-            voice_mode=None, language=None):
+            voice_mode=None, language=None, scene_art=None):
     cfg = voice.load_config()
     pack = packs.get_pack(pack_id, cfg=cfg)
     parsed = script_parse.parse_script(script_text, pack=pack)
@@ -108,6 +108,10 @@ def analyze(script_text, backend_req=None, pack_id=None,
                    "(lines start with [NARRATION] / [DIALOGUE: Name] / "
                    "[THOUGHT: Name])")
     est_secs = round(words / 3.7 + len(lines) * 0.35, 1)
+    art_mode = b1_ai_art.resolve_mode(cfg, scene_art)
+    art_warning = (b1_ai_art.quota_warning(len(lines), art_mode)
+                   if getattr(pack, "renderer", "family") == "b1"
+                   else None)
     if voice_mode == "upload":
         return dict(pack=pack.id, pack_name=pack.name,
                     title=parsed["title"], scenes=parsed["scenes"],
@@ -115,7 +119,8 @@ def analyze(script_text, backend_req=None, pack_id=None,
                     est_duration_secs=est_secs,
                     shots=len({l.shot_id for l in lines}),
                     backend="uploaded", voice_cached=len(lines),
-                    voice_to_generate=0, warning=warning)
+                    voice_to_generate=0, warning=warning,
+                    scene_art=art_mode, art_warning=art_warning)
     try:
         lang = voice.resolve_language(
             cfg, language, " ".join(l.text for l in lines))
@@ -136,7 +141,8 @@ def analyze(script_text, backend_req=None, pack_id=None,
                 est_duration_secs=est_secs,
                 shots=len({l.shot_id for l in lines}),
                 backend=backend, voice_cached=cached,
-                voice_to_generate=len(lines) - cached, warning=warning)
+                voice_to_generate=len(lines) - cached, warning=warning,
+                scene_art=art_mode, art_warning=art_warning)
 
 
 def _run_job(job_id, payload):
@@ -166,6 +172,7 @@ def _run_job(job_id, payload):
                 payload.get("voice_upload_id"))
                 if payload.get("voice_mode") == "upload" else None),
             no_verify=bool(payload.get("no_verify")),
+            scene_art=payload.get("scene_art") or None,
             jobs=int(payload.get("jobs") or 4), config=None)
         overrides = {}
         if payload.get("text"):
@@ -183,6 +190,39 @@ def _run_job(job_id, payload):
             job["status"] = "error"
             job["error"] = f"{type(e).__name__}: {e}"
             job["log"].append(f"ERROR: {e}")
+
+
+def _save_cloudflare(payload):
+    """Save Cloudflare Account ID + API token to local config.json.
+
+    The token is written only to the git-ignored config.json on this
+    machine and never echoed back — the response is booleans only.
+    Empty fields keep the existing value (so re-saving the account
+    ID does not wipe a saved token)."""
+    path = os.path.join(TOOL_DIR, "config.json")
+    cfg = {}
+    if os.path.exists(path):
+        with open(path) as f:
+            cfg = json.load(f)
+    cf = dict(cfg.get("cloudflare") or {})
+    account = str(payload.get("account_id") or "").strip()
+    token = str(payload.get("api_token") or "").strip()
+    if account:
+        cf["account_id"] = account
+    if token:
+        cf["api_token"] = token
+    cfg["cloudflare"] = cf
+    if payload.get("scene_art") in b1_ai_art.MODES:
+        b1cfg = dict(cfg.get("b1") or {})
+        b1cfg["scene_art"] = payload["scene_art"]
+        cfg["b1"] = b1cfg
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(cfg, f, indent=1)
+    os.replace(tmp, path)
+    status = voice.config_status(voice.load_config())
+    return dict(cloudflare=status["cloudflare"],
+                b1_scene_art=status["b1_scene_art"])
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -259,8 +299,14 @@ class Handler(BaseHTTPRequestHandler):
                                                payload.get("backend"),
                                                payload.get("pack"),
                                                payload.get("voice_mode"),
-                                               payload.get("language")))
+                                               payload.get("language"),
+                                               payload.get("scene_art")))
             except ValueError as e:
+                return self._send(400, dict(error=str(e)))
+        if path == "/api/save-cloudflare":
+            try:
+                return self._send(200, _save_cloudflare(payload))
+            except Exception as e:
                 return self._send(400, dict(error=str(e)))
         if path == "/api/generate":
             try:
@@ -368,7 +414,7 @@ textarea{width:100%;height:212px;background:#12141a;color:var(--ink);
 border:1px solid var(--line);border-radius:10px;padding:12px;
 font:13.5px/1.55 ui-monospace,Consolas,monospace;resize:vertical}
 label{display:block;font-size:13px;color:var(--mut);margin:8px 0 4px}
-select,input[type=text],input[type=number]{background:#12141a;color:var(--ink);
+select,input[type=text],input[type=number],input[type=password]{background:#12141a;color:var(--ink);
 border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:14px}
 .row{display:flex;gap:14px;flex-wrap:wrap}.row>div{flex:1;min-width:130px}
 .radio{display:flex;gap:8px;flex-wrap:wrap}
@@ -520,6 +566,19 @@ input[type=range]{width:100%;accent-color:var(--acc)}
         (e.g. ElevenLabs), upload it here, paste the script above —
         scenes, mouth and text sync to your voice.</div>
     </div>
+    <div id="b1art" style="margin-top:14px" hidden>
+      <label style="color:var(--ink);font-size:14px;margin-top:0">
+        <b>B1 scene art</b> — ছবি কোথা থেকে আসবে</label>
+      <div class="radio" id="sceneart">
+        <label><input type="radio" name="sceneart" value="auto" checked>
+          <span><b>Auto</b><br><small>AI first, library fallback</small></span></label>
+        <label><input type="radio" name="sceneart" value="ai">
+          <span><b>AI generate</b><br><small>free key, any script</small></span></label>
+        <label><input type="radio" name="sceneart" value="library">
+          <span><b>Library</b><br><small>72 scenes, offline</small></span></label>
+      </div>
+      <div class="hint" id="arthint"></div>
+    </div>
     <button class="gen" id="gen">▶ Generate video</button>
   </div>
   <details class="card adv" id="advanced">
@@ -539,6 +598,25 @@ input[type=range]{width:100%;accent-color:var(--acc)}
         <div><label>Only scenes (blank = all)</label><input type="text" id="scene" placeholder="e.g. 15"></div>
       </div>
       <label><input type="checkbox" id="noverify"> Skip whisper verification of new voice lines</label>
+      <h3>B1 AI scene art — free Cloudflare key</h3>
+      <div class="hint">ফ্রি key পেতে: <b>dash.cloudflare.com</b> →
+        <b>AI</b> → <b>Workers AI</b> → <b>Use REST API</b> →
+        <b>Create token</b> (Workers AI Read + Edit)। Account ID আর
+        token এখানে বসিয়ে Save চাপ — key শুধু তোর PC-তেই থাকবে,
+        চ্যাটে পাঠাবি না। প্রতিদিন ~১৭০টা AI ছবি ফ্রি।</div>
+      <div class="row">
+        <div><label>Cloudflare Account ID</label>
+          <input type="text" id="cfaccount" autocomplete="off"
+                 placeholder="paste Account ID" style="width:100%"></div>
+        <div><label>Cloudflare API token</label>
+          <input type="password" id="cftoken" autocomplete="off"
+                 placeholder="paste API token" style="width:100%"></div>
+      </div>
+      <button id="cfsave" style="margin-top:10px;padding:9px 18px;border:0;
+        border-radius:10px;background:var(--panel2);color:var(--ink);
+        border:1px solid var(--line);font-weight:700;cursor:pointer">
+        Save key on this PC</button>
+      <div class="hint" id="cfhint"></div>
       <h3>Script format</h3>
       <div class="hint">Format: <code>### Scene 15 — Title (evening, dining room)</code>,
       <code>[NARRATION]</code> / <code>[DIALOGUE: Daniel]</code> / <code>[THOUGHT: Sarah]</code>,
@@ -669,6 +747,11 @@ async function loadInfo(packId){
   $('voicehint').textContent = s.elevenlabs.ready
     ? 'ElevenLabs is configured — voice generates in seconds per line.'
     : 'Auto uses the free MOSS clone (~30 min voice per episode; model ~728 MB downloads on first use, peak RAM ~4.8 GB). ElevenLabs key/voice ID not configured yet.';
+  $('b1art').hidden = INFO.pack.renderer!=='b1';
+  if(s.b1_scene_art){const el=document.querySelector(
+    'input[name=sceneart][value="'+s.b1_scene_art+'"]');
+    if(el) el.checked=true;}
+  artHint();
   $('refhint').textContent = (s.moss&&s.moss.ref_source==='user')
     ? '✓ Using your voice sample — the free clone speaks in your voice. Upload a new one anytime to replace it.'
     : (s.moss&&s.moss.ready)
@@ -702,6 +785,20 @@ function backend(){return document.querySelector('input[name=be]:checked').value
 function language(){return document.querySelector('input[name=lang]:checked').value}
 function voiceMode(){return document.querySelector('input[name=vm]:checked').value}
 function ratio(){return document.querySelector('input[name=ratio]:checked').value}
+function sceneArt(){const el=document.querySelector('input[name=sceneart]:checked');
+  return el?el.value:'auto'}
+function artHint(){
+  const s=INFO&&INFO.status, cf=(s&&s.cloudflare)||{};
+  const ready=cf.account_configured&&cf.token_configured;
+  $('arthint').textContent = sceneArt()==='library'
+    ? 'Library mode: bundled 72 scenes, works offline, no key needed.'
+    : ready
+    ? '✓ Free Cloudflare key saved — AI draws a fresh B1 scene for every line (any script). Library fills any line the AI misses.'
+    : '⚠ No free key yet — library scenes will be used. ফ্রি key: dash.cloudflare.com → AI → Workers AI → Use REST API → Create token, তারপর Advanced-এ Account ID + token বসিয়ে Save কর।';
+  $('cfhint').textContent = ready
+    ? '✓ Key saved on this PC (Account ID + token). Paste new values + Save to replace.'
+    : 'No key saved yet — B1 uses the library until you save one.';
+}
 function fmtDur(secs){
   const m=Math.floor(secs/60), s2=Math.round(secs%60);
   return m>0 ? (m+' min '+(s2? s2+' s':'')) : (s2+' s');
@@ -754,13 +851,14 @@ let analyzeTimer=null;
 async function analyze(){
   const r=await (await fetch('/api/analyze',{method:'POST',
     headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({script:$('script').value,backend:backend(),pack:currentPack,voice_mode:voiceMode(),language:language()})})).json();
+    body:JSON.stringify({script:$('script').value,backend:backend(),pack:currentPack,voice_mode:voiceMode(),language:language(),scene_art:sceneArt()})})).json();
   scriptOk=!r.error && !r.warning && r.lines>0 && r.words>0;
   $('analyze').className=scriptOk?'':'warn';
   $('analyze').textContent = r.error ? '⚠ '+r.error :
     r.warning ? '⚠ '+r.warning :
     `${r.scenes.length} scene(s) · ${r.shots} shot(s) · ${r.lines} lines · ${r.words} words · `+
-    `estimated length ≈ ${fmtDur(r.est_duration_secs)} (from script + voice)`;
+    `estimated length ≈ ${fmtDur(r.est_duration_secs)} (from script + voice)`+
+    (r.art_warning ? ' · '+r.art_warning : '');
   $('gen').disabled=!scriptOk||jobRunning;
 }
 $('script').addEventListener('input',()=>{clearTimeout(analyzeTimer);
@@ -769,10 +867,25 @@ document.querySelectorAll('input[name=be]').forEach(el=>
   el.addEventListener('change',analyze));
 document.querySelectorAll('input[name=lang]').forEach(el=>
   el.addEventListener('change',analyze));
+document.querySelectorAll('input[name=sceneart]').forEach(el=>
+  el.addEventListener('change',()=>{artHint(); analyze();}));
+$('cfsave').addEventListener('click',async()=>{
+  $('cfhint').textContent='Saving …';
+  try{
+    const r=await fetch('/api/save-cloudflare',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({account_id:$('cfaccount').value.trim(),
+        api_token:$('cftoken').value.trim(),scene_art:sceneArt()})});
+    const info=await r.json();
+    if(!r.ok) throw new Error(info.error||('HTTP '+r.status));
+    $('cftoken').value='';
+    await loadInfo(currentPack);
+  }catch(e){ $('cfhint').textContent='⚠ '+e.message; }
+});
 const STAGE_LABEL={voice:'Voice generation',verify:'Voice verification',
-  timings:'Word timings',render:'Render + encode'};
+  timings:'Word timings',scene_art:'Scene art',render:'Render + encode'};
 function showJob(job){
-  const order=['voice','verify','timings','render'];
+  const order=['voice','verify','timings','scene_art','render'];
   $('stages').innerHTML=order.map(st=>{
     const s=job.stages[st]; if(!s) return '';
     const pct=s.total?Math.round(100*s.done/s.total):0;
@@ -792,6 +905,7 @@ function showJob(job){
       (r.voice.backend==='uploaded'
         ? `(${r.voice.file}, ${Math.round(100*r.voice.match_ratio)}% word match) · `
         : `(${r.voice.cached} cached, ${r.voice.generated} generated) · `)+
+      (r.scene_art?`scene art ${r.scene_art.ai} AI / ${r.scene_art.library} library · `:'')+
       `built in ${r.total_secs}s (render ${r.render_fps} fps)`;
     loadInfo(currentPack);
   }else if(job.status==='error'){
@@ -814,6 +928,7 @@ $('gen').addEventListener('click',async()=>{
                        : (full?[1920,1080]:[1280,720]);
   const payload={script:$('script').value,backend:backend(),language:language(),pack:currentPack,
     voice_mode:voiceMode(),voice_upload_id:voiceUploadId,ratio:ratio(),
+    scene_art:sceneArt(),
     scene:$('scene').value.trim()||null,no_verify:$('noverify').checked,
     text:subState(),
     render:{width:w,height:h,fps:+$('fps').value,crf:+$('crf').value}};
@@ -825,6 +940,6 @@ $('gen').addEventListener('click',async()=>{
     showJob(job);
   },700);
 });
-loadInfo();
+loadInfo(new URLSearchParams(location.search).get('pack')||undefined);
 </script></body></html>
 """

@@ -16,6 +16,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from . import b1 as b1mod
+from . import b1_ai_art
 from . import expressions, fonts, packs, rig, scenes, textanim, timings
 from .rig import W, H
 
@@ -384,8 +385,15 @@ def build_timeline(lines, voice_paths, cfg, narrator=None, progress=None,
     b1_data = None
     if is_b1:
         b1_shots, b1_captions = [], []
+        metas = [b1mod.plan_line(ln, idx)
+                 for idx, ln in enumerate(lines)]
+        # Scene-art stage (before render): AI generate per line via
+        # free Cloudflare Workers AI, library fallback per line —
+        # never fails the build. Mode from cfg b1.scene_art.
+        art_stats = b1_ai_art.prepare_scene_art(
+            metas, cfg, progress=progress)
         for idx, ln in enumerate(lines):
-            meta = b1mod.plan_line(ln, idx)
+            meta = metas[idx]
             b1_shots.append(dict(
                 start=shots[idx]["start"], end=shots[idx]["end"],
                 meta=meta,
@@ -397,7 +405,8 @@ def build_timeline(lines, voice_paths, cfg, narrator=None, progress=None,
                 b1_captions += b1mod.caption_chunks(
                     line_words[ln.id], starts[ln.id],
                     starts[ln.id] + durations[ln.id])
-        b1_data = dict(shots=b1_shots, captions=b1_captions)
+        b1_data = dict(shots=b1_shots, captions=b1_captions,
+                       art_stats=art_stats)
 
     # ---- symbolic overlays (family drama): an icon pops in at the
     # exact narration moment its keyword is spoken (Shoyeb's rule:
