@@ -5,9 +5,12 @@ Backends:
               ELEVENLABS_API_KEY environment variable or config.json
               ("elevenlabs.api_key") — supplied through the secure flow,
               never hardcoded, never logged, never shown in the dashboard.
-  chatterbox  Local Chatterbox clone of Shoyeb's voice (free, slow:
-              ~30x real-time). Reference: ref.wav in the tool folder
-              (local only; never commit it).
+  moss        Local MOSS-TTS-Nano clone (free, DEFAULT free backend:
+              ~3.4x real-time, ~30 min voice per episode, peak RAM
+              ~4.8 GB, sequential). Same local reference voice; model
+              weights (~728 MB) download once, never committed.
+  chatterbox  Local Chatterbox clone (free, slow fallback: ~30x
+              real-time). Reference: ref.wav in the tool folder (local only).
 
 Every line is cached by hash(backend + voice_id + text), so re-runs only
 generate changed lines. New lines are verified with faster-whisper
@@ -39,15 +42,22 @@ DEFAULT_CONFIG = {
         "stability": 0.5,
         "similarity_boost": 0.75,
     },
+    "moss": {
+        "ref_wav": "",          # empty = reuse chatterbox.ref_wav
+        "model_dir": "models/moss",
+        "threads": 2,
+    },
     "chatterbox": {
-        # Relative paths are resolved against the tool folder. ref.wav is
-        # a local voice reference and is covered by .gitignore.
+        # Relative paths resolve against the tool folder. ref.wav is a
+        # local voice reference, git-ignored, never committed.
         "ref_wav": "ref.wav",
         "hf_home": ".cache/huggingface",
     },
     "render": {"width": 1920, "height": 1080, "fps": 30, "crf": 18,
                "preset": "veryfast", "gap": 0.35, "tail": 0.8},
-    "text": {"enabled": True, "font_size": 58, "words_per_phrase": 8},
+    "text": {"enabled": True, "font_size": 58, "words_per_phrase": 8,
+             "x_pct": 50.0, "y_pct": 92.8, "text_color": "#ffffff",
+             "spoken_color": "#ffd500", "font": "dejavu"},
 }
 
 
@@ -77,6 +87,27 @@ def load_config(path=None):
     return cfg
 
 
+def _resolve_tool_path(value):
+    value = os.path.expandvars(os.path.expanduser(str(value)))
+    return value if os.path.isabs(value) else os.path.join(TOOL_DIR, value)
+
+
+def moss_ref_wav(cfg):
+    return _resolve_tool_path(cfg.get("moss", {}).get("ref_wav")
+                              or cfg["chatterbox"]["ref_wav"])
+
+
+def moss_model_dir(cfg):
+    return _resolve_tool_path(cfg.get("moss", {}).get("model_dir")
+                              or "models/moss")
+
+
+def moss_models_present(cfg):
+    return os.path.isfile(os.path.join(
+        moss_model_dir(cfg), "MOSS-TTS-Nano-100M-ONNX",
+        "browser_poc_manifest.json"))
+
+
 def elevenlabs_key(cfg):
     env_name = cfg["elevenlabs"].get("api_key_env") or "ELEVENLABS_API_KEY"
     return os.environ.get(env_name) or cfg["elevenlabs"].get("api_key") or ""
@@ -95,6 +126,11 @@ def config_status(cfg):
             "voice_id_configured": bool(cfg["elevenlabs"].get("voice_id")),
             "model_id": cfg["elevenlabs"].get("model_id"),
             "ready": bool(key and cfg["elevenlabs"].get("voice_id")),
+        },
+        "moss": {
+            "ref_wav_exists": os.path.exists(moss_ref_wav(cfg)),
+            "models_downloaded": moss_models_present(cfg),
+            "ready": os.path.exists(moss_ref_wav(cfg)),
         },
         "chatterbox": {
             "ref_wav_exists": os.path.exists(ref),
@@ -116,19 +152,33 @@ def resolve_backend(cfg, requested=None):
                 "via the secure flow) and elevenlabs.voice_id (Shoyeb's "
                 "cloned voice ID). No key was found; nothing was sent.")
         return "elevenlabs"
+    if want == "moss":
+        if not st["moss"]["ready"]:
+            raise RuntimeError(
+                f"MOSS clone reference voice not found: "
+                f"{moss_ref_wav(cfg)} (set moss.ref_wav or "
+                f"chatterbox.ref_wav in config.json; local file only)")
+        return "moss"
     if want == "chatterbox":
         if not st["chatterbox"]["ready"]:
             raise RuntimeError(
                 f"Local clone reference voice not found: "
                 f"{cfg['chatterbox']['ref_wav']}")
         return "chatterbox"
-    # auto: ElevenLabs when configured, else local clone
-    return "elevenlabs" if st["elevenlabs"]["ready"] else "chatterbox"
+    # auto: ElevenLabs when configured, else MOSS (free default),
+    # else the slow Chatterbox fallback
+    if st["elevenlabs"]["ready"]:
+        return "elevenlabs"
+    if st["moss"]["ready"]:
+        return "moss"
+    return "chatterbox"
 
 
 def voice_id_for(cfg, backend):
     if backend == "elevenlabs":
         return cfg["elevenlabs"]["voice_id"]
+    if backend == "moss":
+        return "moss-clone"
     return "local-clone"
 
 
@@ -235,8 +285,7 @@ def _chatterbox_batch(cfg, jobs, progress):
     with open(job_file, "w") as f:
         json.dump([dict(text=t, out=o) for t, o in jobs], f)
     env = dict(os.environ)
-    if os.path.isdir(USER_SITE):
-        env["PYTHONPATH"] = USER_SITE + os.pathsep + env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = USER_SITE + os.pathsep + env.get("PYTHONPATH", "")
     hf_home = cfg["chatterbox"].get("hf_home")
     if hf_home and os.path.isdir(hf_home):
         env["HF_HOME"] = hf_home
@@ -260,6 +309,45 @@ def _chatterbox_batch(cfg, jobs, progress):
     proc.wait()
     if proc.returncode != 0:
         raise RuntimeError(f"chatterbox worker failed (exit {proc.returncode})")
+
+
+def _moss_batch(cfg, jobs, progress):
+    """jobs: list of (text, out_wav). Sequential (peak RAM ~4.8 GB)."""
+    job_file = os.path.join(CACHE_DIR, "_moss_jobs.json")
+    with open(job_file, "w") as f:
+        json.dump([dict(text=t, out=o) for t, o in jobs], f)
+    env = dict(os.environ)
+    extra = [d for d in (USER_SITE,
+                         os.path.join(TOOL_DIR, "voice-test", "pylibs"))
+             if os.path.isdir(d)]
+    if extra:
+        env["PYTHONPATH"] = os.pathsep.join(
+            extra + [env.get("PYTHONPATH", "")])
+    if "NO_PROXY" in env:
+        env["NO_PROXY"] = ",".join(
+            p for p in env["NO_PROXY"].split(",") if "[" not in p)
+    worker = os.path.join(TOOL_DIR, "htm", "moss_worker.py")
+    proc = subprocess.Popen(
+        [sys.executable, worker, job_file, moss_ref_wav(cfg),
+         moss_model_dir(cfg), str(cfg.get("moss", {}).get("threads", 2))],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
+    done, tail = 0, []
+    for line in proc.stdout:
+        line = line.strip()
+        if line.startswith("DONE "):
+            done += 1
+            progress("voice", done, len(jobs),
+                     f"MOSS clone line {done}/{len(jobs)}")
+        elif line.startswith("DOWNLOADING"):
+            progress("voice", done, len(jobs), line)
+        elif line:
+            tail.append(line)
+            print(f"  [moss] {line}", flush=True)
+    proc.wait()
+    if proc.returncode != 0:
+        raise RuntimeError("MOSS worker failed "
+                           f"(exit {proc.returncode}): "
+                           + " | ".join(tail[-3:]))
 
 
 # ------------------------------------------------------------------ main API
@@ -306,6 +394,11 @@ def ensure_voice(lines, cfg, backend=None, verify=True, progress=None):
 
             with ThreadPoolExecutor(max_workers=6) as ex:
                 list(ex.map(one, jobs))
+        elif backend == "moss":
+            base = report["cached"]
+            _moss_batch(
+                cfg, [(ln.text, wav) for ln, key, wav in jobs],
+                lambda s, d, t, m: progress("voice", base + d, len(lines), m))
         else:
             base = report["cached"]
             _chatterbox_batch(

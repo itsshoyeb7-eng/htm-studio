@@ -128,7 +128,8 @@ class TemplatePack:
             expressions=sorted(self.expressions),
             text_style={k: self.text_style[k]
                         for k in ("enabled", "font_size",
-                                  "words_per_phrase")
+                                  "words_per_phrase", "x_pct", "y_pct",
+                                  "text_color", "spoken_color", "font")
                         if k in self.text_style},
             end_card=dict(default_text=self.end_card["default_text"]),
             sample_script=self.sample_script,

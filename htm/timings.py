@@ -13,8 +13,6 @@ import sys
 
 TOOL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE_DIR = os.path.join(TOOL_DIR, "cache", "timings")
-# Compatibility with the original Linux workspace, where faster-whisper
-# lived in the user site-packages. On a normal install this is a no-op.
 USER_SITE = os.path.expanduser("~/.local/lib/python3.12/site-packages")
 if os.path.isdir(USER_SITE) and USER_SITE not in sys.path:
     sys.path.insert(0, USER_SITE)
@@ -22,17 +20,45 @@ if os.path.isdir(USER_SITE) and USER_SITE not in sys.path:
 _model = None
 
 
+def whisper_model_name():
+    name = os.environ.get("HTM_WHISPER_MODEL", "small")
+    try:
+        from . import voice as _voice
+        name = _voice.load_config().get("timings", {}).get("model", name)
+    except Exception:
+        pass
+    return name
+
+
+def whisper_needs_download():
+    """True if the faster-whisper model is not in the local HF cache yet
+    (first run downloads it — the dashboard log must say so, otherwise
+    the transcription stage looks stuck)."""
+    if _model is not None:
+        return False
+    name = whisper_model_name()
+    if os.path.isdir(name):            # local path configured
+        return False
+    roots = [os.environ.get("HF_HOME"),
+             os.path.join(os.path.expanduser("~"), ".cache",
+                          "huggingface")]
+    for root in roots:
+        if not root:
+            continue
+        hub = os.path.join(root, "hub")
+        for cand in (f"models--Systran--faster-whisper-{name}",
+                     f"models--mobiuslabsgmbh--faster-whisper-{name}"):
+            snap = os.path.join(hub, cand, "snapshots")
+            if os.path.isdir(snap) and os.listdir(snap):
+                return False
+    return True
+
+
 def _whisper():
     global _model
     if _model is None:
         from faster_whisper import WhisperModel
-        model_name = os.environ.get("HTM_WHISPER_MODEL", "small")
-        try:
-            from . import voice as _voice
-            model_name = _voice.load_config().get("timings", {}).get(
-                "model", model_name)
-        except Exception:
-            pass
+        model_name = whisper_model_name()
         _model = WhisperModel(model_name, device="cpu", compute_type="int8")
     return _model
 

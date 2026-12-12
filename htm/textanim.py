@@ -8,21 +8,37 @@ layer caches so frame rendering stays fast.
 """
 import math
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
-from .fonts import font_path, load_font
+from . import fonts
 from .rig import W, H, INK
 
-# Kept for compatibility; load_font() is the cross-platform entry point.
-FONT_PATH = font_path()
-FONT_OBLIQUE = font_path(oblique=True)
+# Kept for compatibility; fonts.load_font() is the entry point.
+FONT_PATH = fonts.font_path()
+FONT_OBLIQUE = fonts.font_path(oblique=True)
 
 DEFAULT_SETTINGS = dict(
     enabled=True, font_size=58, max_width=1520, words_per_phrase=8,
     spoken_color=(255, 213, 0), text_color=(255, 255, 255),
     outline_width=7, pop_scale=1.08, bottom_y=1002,
     canvas_w=1920, canvas_h=1080,
+    # Subtitle controls (dashboard main view): anchor = text-block
+    # centre as % of frame, so one position works for 16:9 and 9:16.
+    # Default = approved look: bottom-centre, bold white, yellow spoken.
+    x_pct=50.0, y_pct=92.8, font=fonts.DEFAULT_FONT,
 )
+
+
+def _rgb(value, fallback):
+    """'#rrggbb' or (r,g,b) -> (r,g,b)."""
+    if isinstance(value, str) and value.startswith("#") and len(value) == 7:
+        try:
+            return tuple(int(value[i:i + 2], 16) for i in (1, 3, 5))
+        except ValueError:
+            return fallback
+    if isinstance(value, (list, tuple)) and len(value) == 3:
+        return tuple(int(v) for v in value)
+    return fallback
 
 
 def phrases_for(words, max_words=8):
@@ -52,6 +68,20 @@ class TextAnimator:
         self.s = dict(DEFAULT_SETTINGS)
         if settings:
             self.s.update(settings)
+        self.s["text_color"] = _rgb(self.s.get("text_color"),
+                                    (255, 255, 255))
+        self.s["spoken_color"] = _rgb(self.s.get("spoken_color"),
+                                      (255, 213, 0))
+        if self.s.get("font") not in fonts.FONT_FAMILIES:
+            self.s["font"] = fonts.DEFAULT_FONT
+        # anchor (block centre), clamped inside the frame w/ safe margin
+        cw, ch = self.s["canvas_w"], self.s["canvas_h"]
+        margin = 24
+        self.anchor_x = min(max(self.s["x_pct"] / 100.0 * cw, margin),
+                            cw - margin)
+        self.anchor_y = min(max(self.s["y_pct"] / 100.0 * ch,
+                                self.s["font_size"] * 0.75),
+                            ch - self.s["font_size"] * 0.75)
         self.phrases = []        # list of (words, layout, end_time)
         self._layer_cache = {}
 
@@ -70,12 +100,12 @@ class TextAnimator:
         tmp = ImageDraw.Draw(Image.new("RGB", (4, 4)))
         base = self.s["font_size"]
         for size in (base, int(base * 0.9), int(base * 0.8)):
-            fnt = load_font(size)
+            fnt = fonts.load_font(size, self.s["font"])
             widths = [tmp.textlength(w["text"], font=fnt) for w in ph]
             space = tmp.textlength(" ", font=fnt) * 1.9 + 10
             total = sum(widths) + space * (len(ph) - 1)
             if total <= self.s["max_width"]:
-                rows, x = [[]], (self.s["canvas_w"] - total) / 2
+                rows, x = [[]], self._row_x(total)
                 for w, ww in zip(ph, widths):
                     rows[0].append((w, x, ww))
                     x += ww + space
@@ -92,7 +122,7 @@ class TextAnimator:
                 tw = sum(ww for _, ww in part) + space * (len(part) - 1)
                 if tw > self.s["max_width"] + 40:
                     break
-                row, x = [], (W - tw) / 2
+                row, x = [], self._row_x(tw)
                 for w, ww in part:
                     row.append((w, x, ww))
                     x += ww + space
@@ -100,6 +130,13 @@ class TextAnimator:
             if len(rows) == 2:
                 return fnt, size, rows
         raise RuntimeError(f"phrase too wide: {[w['text'] for w in ph]}")
+
+    def _row_x(self, row_width):
+        """Row start x: centred on the anchor, clamped in-frame."""
+        margin = 24
+        x = self.anchor_x - row_width / 2
+        return min(max(x, margin),
+                   max(margin, self.s["canvas_w"] - margin - row_width))
 
     def draw(self, im, t):
         for idx, (ph, (fnt, size, rows), end) in enumerate(self.phrases):
@@ -119,15 +156,16 @@ class TextAnimator:
 
     @property
     def _strip_y(self):
-        return self.s["bottom_y"] - 122
+        return max(0, int(self.anchor_y) - 170)
 
     def _render_layer(self, ph, fnt, size, rows, cur_idx):
-        layer = Image.new("RGBA", (self.s["canvas_w"],
-                                   self.s["canvas_h"] - self._strip_y),
+        strip_h = min(self.s["canvas_h"], int(self.anchor_y) + 170) \
+            - self._strip_y
+        layer = Image.new("RGBA", (self.s["canvas_w"], strip_h),
                           (0, 0, 0, 0))
         d = ImageDraw.Draw(layer)
-        by = self.s["bottom_y"] - self._strip_y
-        ys = [by] if len(rows) == 1 else [by - 44, by + 24]
+        by = self.anchor_y - self._strip_y
+        ys = [by] if len(rows) == 1 else [by - 36, by + 36]
         flat = [(w, x, ww, y) for row, y in zip(rows, ys) for (w, x, ww) in row]
         for i, (w, x, ww, y) in enumerate(flat):
             if i > cur_idx:
@@ -164,7 +202,10 @@ _bubble_font = None
 def _font_bubble(size=40):
     global _bubble_font
     if _bubble_font is None:
-        _bubble_font = load_font(size, oblique=True)
+        try:
+            _bubble_font = ImageFont.truetype(FONT_OBLIQUE, size)
+        except Exception:
+            _bubble_font = ImageFont.truetype(FONT_PATH, size)
     return _bubble_font
 
 

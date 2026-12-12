@@ -13,10 +13,9 @@ import wave
 from multiprocessing import Pool
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
-from . import expressions, packs, rig, scenes, textanim, timings
-from .fonts import load_font
+from . import expressions, fonts, packs, rig, scenes, textanim, timings
 from .rig import W, H
 
 FPS = 30
@@ -183,7 +182,8 @@ def build_timeline(lines, voice_paths, cfg, narrator=None, progress=None,
     if canvas[1] > canvas[0]:        # 9:16: fit text to portrait frame
         eff_text["max_width"] = min(eff_text.get("max_width", 1520),
                                     canvas[0] - 140)
-        eff_text["bottom_y"] = canvas[1] - 120
+        if "y_pct" not in (text_settings or {}):
+            eff_text["y_pct"] = 100.0 * (canvas[1] - 120) / canvas[1]
         eff_text["words_per_phrase"] = min(
             eff_text.get("words_per_phrase", 8), 5)
     animator = textanim.TextAnimator(eff_text)
@@ -237,7 +237,8 @@ class FrameRenderer:
         self.animator = textanim.TextAnimator(tl["text_settings"])
         self.animator.phrases = []
         for ph in tl["phrases"]:
-            fnt = load_font(ph["size"])
+            fnt = fonts.load_font(ph["size"],
+                                  tl["text_settings"].get("font"))
             rows = [[(dict(text=txt, start=0, end=0), x, ww)
                      for (txt, x, ww) in row] for row in ph["rows"]]
             # restore real word times into row word dicts
@@ -266,7 +267,7 @@ class FrameRenderer:
                 d = ImageDraw.Draw(im)
                 d.rectangle([0, 0, self.canvas[0], self.canvas[1]],
                             fill=tuple(style["bg"]))
-                fnt = load_font(style["font_size"])
+                fnt = fonts.load_font(style["font_size"])
                 d.text((self.canvas[0] / 2, self.canvas[1] / 2),
                        shot["endcard_text"] or style["default_text"],
                        font=fnt, fill=tuple(style["fg"]), anchor="mm")

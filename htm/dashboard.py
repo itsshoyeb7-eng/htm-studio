@@ -23,7 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
 
-from . import packs, script_parse, voice, voice_upload
+from . import fonts, packs, script_parse, voice, voice_upload
 
 TOOL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 JOBS_DIR = os.path.join(TOOL_DIR, "jobs")
@@ -54,8 +54,12 @@ def api_info(pack_id=None):
         pack=detail,
         pack_errors=packs.pack_errors(),
         status=voice.config_status(cfg),
-        defaults=dict(render=cfg["render"], text=detail["text_style"],
+        defaults=dict(render=cfg["render"],
+                      text=(cfg["text"] if "text" in cfg.get("_from_file", [])
+                            else detail["text_style"]),
                       backend=cfg["voice"].get("backend", "auto")),
+        font_choices=[dict(id=i, label=l)
+                      for i, l in fonts.font_choices()],
         # selected pack's parts (reference panels)
         templates=detail["templates"],
         characters=detail["characters"],
@@ -72,6 +76,11 @@ def analyze(script_text, backend_req=None, pack_id=None,
     parsed = script_parse.parse_script(script_text, pack=pack)
     lines = parsed["lines"]
     words = sum(len(l.text.split()) for l in lines)
+    warning = None
+    if not lines or not words:
+        warning = ("No lines found — check the script format "
+                   "(lines start with [NARRATION] / [DIALOGUE: Name] / "
+                   "[THOUGHT: Name])")
     est_secs = round(words / 3.7 + len(lines) * 0.35, 1)
     if voice_mode == "upload":
         return dict(pack=pack.id, pack_name=pack.name,
@@ -80,7 +89,7 @@ def analyze(script_text, backend_req=None, pack_id=None,
                     est_duration_secs=est_secs,
                     shots=len({l.shot_id for l in lines}),
                     backend="uploaded", voice_cached=len(lines),
-                    voice_to_generate=0)
+                    voice_to_generate=0, warning=warning)
     try:
         backend = voice.resolve_backend(cfg, backend_req)
     except RuntimeError as e:
@@ -97,7 +106,7 @@ def analyze(script_text, backend_req=None, pack_id=None,
                 est_duration_secs=est_secs,
                 shots=len({l.shot_id for l in lines}),
                 backend=backend, voice_cached=cached,
-                voice_to_generate=len(lines) - cached)
+                voice_to_generate=len(lines) - cached, warning=warning)
 
 
 def _run_job(job_id, payload):
@@ -221,8 +230,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(400, dict(error=str(e)))
         if path == "/api/generate":
             try:
-                packs.get_pack(payload.get("pack"),
-                               cfg=voice.load_config())
+                _pack = packs.get_pack(payload.get("pack"),
+                                       cfg=voice.load_config())
+                _parsed = script_parse.parse_script(
+                    payload.get("script", ""), pack=_pack)
+                if not _parsed["lines"]:
+                    raise ValueError(
+                        "No lines found — check the script format "
+                        "(lines start with [NARRATION] / "
+                        "[DIALOGUE: Name] / [THOUGHT: Name])")
                 if payload.get("voice_mode") == "upload" and not \
                         voice_upload.upload_path(
                             payload.get("voice_upload_id")):
@@ -373,6 +389,20 @@ details.adv .advbody{margin-top:14px}
 details.adv h3{margin:18px 0 8px;font-size:13px;letter-spacing:.04em;
 text-transform:uppercase;color:var(--acc)}
 #analyze{font-size:13.5px;color:#cfd6ea;margin-top:8px}
+#analyze.warn{color:#ffb3b3;background:#3a1f24;border:1px solid var(--bad);
+border-radius:10px;padding:10px 12px;font-weight:600}
+button.gen:disabled{cursor:not-allowed}
+#subpreview{position:relative;width:100%;aspect-ratio:16/9;border-radius:12px;
+border:1px solid var(--line);overflow:hidden;cursor:crosshair;touch-action:none;
+background:linear-gradient(180deg,#7ec8e3 0%,#bfe3f2 55%,#8a6f4d 56%,#6e573c 100%)}
+#subpreview.vert{aspect-ratio:9/16;max-width:300px;margin:0 auto}
+#subtext{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;
+font-weight:800;text-shadow:2px 2px 0 #000,-2px 2px 0 #000,2px -2px 0 #000,
+-2px -2px 0 #000;cursor:grab;user-select:none;padding:4px 8px}
+#subtext:active{cursor:grabbing}
+input[type=color]{width:52px;height:38px;border:1px solid var(--line);
+border-radius:8px;background:#12141a;padding:2px;cursor:pointer}
+input[type=range]{width:100%;accent-color:var(--acc)}
 </style></head><body>
 <header>
   <div><h1>HTM Studio</h1>
@@ -395,7 +425,28 @@ text-transform:uppercase;color:var(--acc)}
     <textarea id="script" spellcheck="false"></textarea>
     <div id="analyze"></div>
   </div>
-  <div class="card"><h2>2 · Voice</h2>
+  <div class="card"><h2>2 · Subtitle text</h2>
+    <label style="color:var(--ink);font-size:14px">
+      <input type="checkbox" id="subenabled" checked>
+      <b>Subtitle / text animation</b> — word-by-word narration text
+      <span class="hint">(off = no narration text; speech/thought
+      bubbles still show)</span></label>
+    <div id="subcontrols">
+      <label>Drag the text to position it on the video</label>
+      <div id="subpreview"><div id="subtext">She missed <span id="subhl">this</span>.</div></div>
+      <div class="hint" id="subpos"></div>
+      <div class="row">
+        <div><label>Text colour</label>
+          <input type="color" id="textcolor" value="#ffffff"></div>
+        <div><label>Spoken-word colour</label>
+          <input type="color" id="hlcolor" value="#ffd500"></div>
+        <div><label>Font</label><select id="subfont"></select></div>
+        <div><label>Size <span id="subsizeval"></span></label>
+          <input type="range" id="subsize" min="36" max="84" value="58"></div>
+      </div>
+    </div>
+  </div>
+  <div class="card"><h2>3 · Voice</h2>
     <div class="radio" id="voicemode">
       <label><input type="radio" name="vm" value="auto" checked>
         <span><b>Auto voice</b><br><small>tool generates it</small></span></label>
@@ -406,7 +457,8 @@ text-transform:uppercase;color:var(--acc)}
       <div class="radio" id="backend">
         <label><input type="radio" name="be" value="auto" checked> Auto</label>
         <label><input type="radio" name="be" value="elevenlabs"> ElevenLabs API (fast)</label>
-        <label><input type="radio" name="be" value="chatterbox"> Local clone (free, slow)</label>
+        <label><input type="radio" name="be" value="moss"> MOSS clone (free, ~30 min/episode)</label>
+        <label><input type="radio" name="be" value="chatterbox"> Chatterbox clone (free, slow fallback)</label>
       </div>
       <div class="hint" id="voicehint"></div>
     </div>
@@ -427,10 +479,6 @@ text-transform:uppercase;color:var(--acc)}
       <div class="badges" id="badges" style="margin:0 0 6px"></div>
       <h3>Text animation &amp; render</h3>
       <div class="row">
-        <div><label>Narration text</label>
-          <select id="textenabled"><option value="1">On — word by word</option>
-          <option value="0">Off</option></select></div>
-        <div><label>Text size</label><input type="number" id="fontsize" value="58" min="36" max="84"></div>
         <div><label>Words per phrase</label><input type="number" id="wpp" value="8" min="3" max="14"></div>
       </div>
       <div class="row">
@@ -475,6 +523,46 @@ text-transform:uppercase;color:var(--acc)}
 const $=id=>document.getElementById(id);
 let INFO=null, pollTimer=null, currentPack=null, prevSample=null;
 let voiceUploadId=null, voiceUploadName=null;
+let scriptOk=false, jobRunning=false;
+let subX=50, subY=92.8;
+function hex(c){ if(!c) return '#ffffff'; if(typeof c==='string') return c;
+  return '#'+c.map(v=>Math.round(v).toString(16).padStart(2,'0')).join(''); }
+function subState(){ return {enabled:$('subenabled').checked,
+  x_pct:Math.round(subX*10)/10, y_pct:Math.round(subY*10)/10,
+  text_color:$('textcolor').value, spoken_color:$('hlcolor').value,
+  font:$('subfont').value||'dejavu', font_size:+$('subsize').value,
+  words_per_phrase:+$('wpp').value}; }
+function drawSubPreview(){
+  const pv=$('subpreview'), tx=$('subtext');
+  pv.classList.toggle('vert', ratio()==='9:16');
+  tx.style.left=subX+'%'; tx.style.top=subY+'%';
+  tx.style.color=$('textcolor').value;
+  $('subhl').style.color=$('hlcolor').value;
+  tx.style.fontSize=Math.max(13, $('subsize').value*0.42)+'px';
+  tx.style.fontFamily={dejavu:"'DejaVu Sans',Arial,sans-serif",
+    liberation:"Arial,'Liberation Sans',sans-serif",
+    noto:"'Segoe UI','Noto Sans',sans-serif",
+    serif:"Georgia,'DejaVu Serif',serif",
+    mono:"Consolas,'DejaVu Sans Mono',monospace"}[$('subfont').value]||'sans-serif';
+  $('subsizeval').textContent='('+$('subsize').value+')';
+  $('subpos').textContent='Position: '+Math.round(subX)+'% across, '+
+    Math.round(subY)+'% down — drag to move (works for 16:9 and 9:16).';
+  $('subcontrols').style.opacity=$('subenabled').checked?'1':'0.45';
+}
+(function(){ const pv=$('subpreview'); let drag=false;
+  function move(e){ const r=pv.getBoundingClientRect();
+    subX=Math.min(98,Math.max(2,(e.clientX-r.left)/r.width*100));
+    subY=Math.min(98,Math.max(2,(e.clientY-r.top)/r.height*100));
+    drawSubPreview(); }
+  pv.addEventListener('pointerdown',e=>{drag=true;
+    pv.setPointerCapture(e.pointerId); move(e);});
+  pv.addEventListener('pointermove',e=>{if(drag) move(e);});
+  pv.addEventListener('pointerup',()=>drag=false);
+})();
+['subenabled','textcolor','hlcolor','subfont','subsize'].forEach(id=>
+  $(id).addEventListener('input',drawSubPreview));
+document.querySelectorAll('input[name=ratio]').forEach(el=>
+  el.addEventListener('change',drawSubPreview));
 async function loadInfo(packId){
   const url='/api/info'+(packId?('?pack='+encodeURIComponent(packId)):'');
   INFO=await (await fetch(url)).json();
@@ -499,20 +587,29 @@ async function loadInfo(packId){
   const s=INFO.status;
   $('badges').innerHTML=
     `<span class="badge">ElevenLabs: ${s.elevenlabs.ready?'<b>ready</b>':'<span class="off">not configured</span>'}</span>`+
-    `<span class="badge">Local clone: ${s.chatterbox.ready?'<b>ready</b>':'<span class="off">missing ref</span>'}</span>`+
+    `<span class="badge">MOSS clone (free): ${s.moss&&s.moss.ready?'<b>ready</b>'+(s.moss.models_downloaded?'':' (model downloads on first use)'):'<span class="off">missing ref</span>'}</span>`+
+    `<span class="badge">Chatterbox: ${s.chatterbox.ready?'<b>ready</b>':'<span class="off">missing ref</span>'}</span>`+
     `<span class="badge">Voice cache: <b>${s.cache_lines} lines</b></span>`;
   $('voicehint').textContent = s.elevenlabs.ready
     ? 'ElevenLabs is configured — voice generates in seconds per line.'
-    : 'ElevenLabs key/voice ID not configured yet (config.json or ELEVENLABS_API_KEY env, via the secure flow). Auto will use the local clone (free, ~30× real-time).';
+    : 'Auto uses the free MOSS clone (~30 min voice per episode; model ~728 MB downloads on first use, peak RAM ~4.8 GB). ElevenLabs key/voice ID not configured yet.';
   // load the pack's sample script only if the box still holds the
   // previous pack's sample (never clobber a script being edited)
   if(!$('script').value || $('script').value===prevSample)
     $('script').value=INFO.sample_script;
   prevSample=INFO.sample_script;
-  const ts=INFO.pack.text_style||{};
-  if(ts.font_size) $('fontsize').value=ts.font_size;
+  const ts=(INFO.defaults&&INFO.defaults.text)||INFO.pack.text_style||{};
   if(ts.words_per_phrase) $('wpp').value=ts.words_per_phrase;
-  if(ts.enabled!==undefined) $('textenabled').value=ts.enabled?'1':'0';
+  $('subfont').innerHTML=(INFO.font_choices||[]).map(f=>
+    `<option value="${f.id}">${f.label}</option>`).join('');
+  $('subenabled').checked=ts.enabled!==false;
+  if(ts.font_size) $('subsize').value=ts.font_size;
+  if(ts.x_pct!==undefined) subX=ts.x_pct;
+  if(ts.y_pct!==undefined) subY=ts.y_pct;
+  $('textcolor').value=hex(ts.text_color);
+  $('hlcolor').value=hex(ts.spoken_color);
+  if(ts.font) $('subfont').value=ts.font;
+  drawSubPreview();
   $('templates').innerHTML=INFO.templates.map(t=>
     `<div><b>${t.name}</b> <span>${t.label} — slots: ${t.slots.join(', ')||'—'}</span></div>`).join('');
   $('chars').innerHTML=INFO.characters.map(c=>`<span class="chip">${c}</span>`).join('');
@@ -560,9 +657,13 @@ async function analyze(){
   const r=await (await fetch('/api/analyze',{method:'POST',
     headers:{'Content-Type':'application/json'},
     body:JSON.stringify({script:$('script').value,backend:backend(),pack:currentPack,voice_mode:voiceMode()})})).json();
+  scriptOk=!r.error && !r.warning && r.lines>0 && r.words>0;
+  $('analyze').className=scriptOk?'':'warn';
   $('analyze').textContent = r.error ? '⚠ '+r.error :
+    r.warning ? '⚠ '+r.warning :
     `${r.scenes.length} scene(s) · ${r.shots} shot(s) · ${r.lines} lines · ${r.words} words · `+
     `estimated length ≈ ${fmtDur(r.est_duration_secs)} (from script + voice)`;
+  $('gen').disabled=!scriptOk||jobRunning;
 }
 $('script').addEventListener('input',()=>{clearTimeout(analyzeTimer);
   analyzeTimer=setTimeout(analyze,500)});
@@ -581,7 +682,7 @@ function showJob(job){
   $('log').textContent=job.log.join('\n')||'…';
   $('log').scrollTop=1e9;
   if(job.status==='done'){
-    clearInterval(pollTimer); $('gen').disabled=false;
+    clearInterval(pollTimer); jobRunning=false; $('gen').disabled=!scriptOk;
     $('player').src=job.output_url;
     $('player').className=(job.report&&job.report.ratio==='9:16')?'vert':'';
     $('dl').innerHTML=`<a class="dl" href="${job.output_url}" download>⬇ Download episode.mp4</a>`;
@@ -594,25 +695,27 @@ function showJob(job){
       `built in ${r.total_secs}s (render ${r.render_fps} fps)`;
     loadInfo(currentPack);
   }else if(job.status==='error'){
-    clearInterval(pollTimer); $('gen').disabled=false;
+    clearInterval(pollTimer); jobRunning=false; $('gen').disabled=!scriptOk;
     $('log').textContent+='\nERROR: '+job.error;
   }
 }
 $('gen').addEventListener('click',async()=>{
+  if(!scriptOk){ $('log').textContent=
+    '⚠ No lines found — check the script format first.'; return; }
+  if(voiceMode()==='upload' && !voiceUploadId){
+    $('log').textContent='⚠ Add-my-voice is selected — upload your voice file first.';
+    return;
+  }
+  jobRunning=true;
   $('gen').disabled=true; $('dl').innerHTML=''; $('report').textContent='';
   const vertical=ratio()==='9:16';
   const full=$('quality').value==='full';
   const [w,h]=vertical ? (full?[1080,1920]:[720,1280])
                        : (full?[1920,1080]:[1280,720]);
-  if(voiceMode()==='upload' && !voiceUploadId){
-    $('log').textContent='⚠ Add-my-voice is selected — upload your voice file first.';
-    return;
-  }
   const payload={script:$('script').value,backend:backend(),pack:currentPack,
     voice_mode:voiceMode(),voice_upload_id:voiceUploadId,ratio:ratio(),
     scene:$('scene').value.trim()||null,no_verify:$('noverify').checked,
-    text:{enabled:$('textenabled').value==='1',
-          font_size:+$('fontsize').value,words_per_phrase:+$('wpp').value},
+    text:subState(),
     render:{width:w,height:h,fps:+$('fps').value,crf:+$('crf').value}};
   const r=await (await fetch('/api/generate',{method:'POST',
     headers:{'Content-Type':'application/json'},

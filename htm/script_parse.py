@@ -43,7 +43,14 @@ EMOTIONS = {"neutral", "hopeful", "happy", "laughing", "soft", "guilty",
             "sad", "tearful", "cold", "angry", "shocked", "worried",
             "tired", "suspicious", "asleep"}
 
-SCENE_RE = re.compile(r"^###\s+Scene\s+(\d+)\s*[—\-–:]\s*(.*?)\s*$")
+# Scene headers are forgiving: 2-4 hashes, any case, em/en-dash, hyphen
+# or colon separators, number optional.
+#   ### Scene 15 — The phone call (evening, dining room)
+#   ## SCENE 1 — KITCHEN — MORNING
+#   ## scene 2: hallway
+SCENE_RE = re.compile(
+    r"^#{2,4}\s*scene\b\s*(\d+)?\s*(?:[—\-–:]\s*)?(.*?)\s*$",
+    re.IGNORECASE)
 LINE_RE = re.compile(r"^\[(NARRATION|DIALOGUE|THOUGHT)(?::\s*([A-Za-z ]+))?\]\s*(.*)$")
 CAST_RE = re.compile(r"^\[(CAST|SHOT)(?::\s*([^\]]+))?\]\s*$")
 ENDCARD_RE = re.compile(r"^\[ENDCARD\]\s*(.*)$")
@@ -187,24 +194,37 @@ def parse_script(text, narrator=None, pack=None):
             continue
         m = SCENE_RE.match(line)
         if m:
-            scene_no = int(m.group(1))
+            scene_no = int(m.group(1)) if m.group(1) else \
+                (max([l.scene_no for l in lines], default=0) + 1)
             rest = m.group(2)
             pm = re.search(r"\(([^)]*)\)\s*$", rest)
             scene_title = rest[:pm.start()].strip() if pm else rest
             time_of_day, template = "day", default_template
+            # "(evening, dining room)" suffix, or bare bits like
+            # "KITCHEN — MORNING" / "hallway, night"
+            bits = []
             if pm:
-                bits = [b.strip() for b in pm.group(1).split(",")]
-                for b in bits:
-                    if b.lower() in TIMES:
-                        time_of_day = b.lower()
-                    else:
-                        template = _setting_to_template(b, setting_map)
+                bits += [b.strip() for b in pm.group(1).split(",")]
+            bits += [b.strip() for b in
+                     re.split(r"[—–\-:,]", scene_title) if b.strip()]
+            for b in bits:
+                if b.lower() in TIMES:
+                    time_of_day = b.lower()
+                elif b.lower() in setting_map:
+                    template = _setting_to_template(b, setting_map)
             cast = None
             continue
         if line.startswith("#"):
             continue                      # other headers / episode data
         if scene_no is None:
-            continue                      # preamble before Scene 1
+            # No scene header yet: a script with only [NARRATION] /
+            # [DIALOGUE] lines is one implicit scene. Other preamble
+            # text before the first scene/line is ignored.
+            if LINE_RE.match(line) or CAST_RE.match(line) or \
+                    ENDCARD_RE.match(line):
+                scene_no = 1
+            else:
+                continue
         m = CAST_RE.match(line)
         if m:
             spec = (m.group(2) or "").strip()

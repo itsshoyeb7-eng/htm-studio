@@ -106,6 +106,11 @@ def prepare(lines, audio_path, progress=None):
     progress("voice", 0, len(lines),
              f"uploaded voice {os.path.basename(audio_path)} "
              f"({duration:.1f}s) — transcribing for sync")
+    if timings.whisper_needs_download():
+        progress("voice", 0, len(lines),
+                 "downloading speech model (first time only) — "
+                 "this can take a few minutes, then transcription "
+                 "starts")
     whisper_words = timings.transcribe_words(audio_path)
     if not whisper_words:
         raise ValueError(
