@@ -8,8 +8,34 @@ rem starts the dashboard and opens it in the browser. No cmd commands needed.
 rem Your config.json, voice sample (ref.wav), uploads and jobs are not in
 rem git, so updating never touches them.
 
-if not defined HTM_HOME set "HTM_HOME=%~dp0"
+rem Locate the real HTM Studio folder before doing anything. This file
+rem might have been copied somewhere else (for example the Desktop) or
+rem started from a shortcut: never create .venv or install anything
+rem outside the folder that actually contains requirements.txt + htm.py.
+if defined HTM_HOME if not "%HTM_HOME:~-1%"=="\" set "HTM_HOME=%HTM_HOME%\"
+if defined HTM_HOME if exist "%HTM_HOME%requirements.txt" if exist "%HTM_HOME%htm.py" goto :home_ok
+if exist "%~dp0requirements.txt" if exist "%~dp0htm.py" (
+  set "HTM_HOME=%~dp0"
+  goto :home_ok
+)
+if exist "%USERPROFILE%\htm-studio\requirements.txt" if exist "%USERPROFILE%\htm-studio\htm.py" (
+  set "HTM_HOME=%USERPROFILE%\htm-studio\"
+  goto :home_ok
+)
+echo HTM Studio folder not found.
+echo.
+echo This launcher must run from inside the htm-studio folder, or from a
+echo Desktop shortcut to start_htm.bat in that folder. Do not copy
+echo start_htm.bat by itself - a copy on its own cannot find the tool.
+echo.
+echo Expected folder: %USERPROFILE%\htm-studio
+echo If HTM Studio is installed somewhere else, open that folder and
+echo double-click start_htm.bat there.
+echo.
+pause
+exit /b 1
 
+:home_ok
 rem Run a copy from %TEMP% so the auto-update below can safely replace
 rem this very file while it is running.
 if not defined HTM_LAUNCHER_TEMP (
@@ -20,6 +46,10 @@ if not defined HTM_LAUNCHER_TEMP (
 )
 
 cd /d "%HTM_HOME%"
+rem Final guard: if we are somehow not in the install folder, stop here
+rem instead of creating .venv or installing anything in the wrong place.
+if not exist requirements.txt goto :wrong_folder
+if not exist htm.py goto :wrong_folder
 title HTM Studio
 
 rem Close the old HTM Studio server if one is still running, so the new
@@ -130,6 +160,14 @@ echo HTM Studio is running at http://127.0.0.1:8765
 echo Keep the server window open while you use the dashboard.
 timeout /t 3 >nul
 exit /b 0
+
+:wrong_folder
+echo.
+echo HTM Studio folder not found: %CD%
+echo Run start_htm.bat from inside the htm-studio folder, or from a
+echo Desktop shortcut to it. Nothing was installed here.
+pause
+exit /b 1
 
 :error
 echo.

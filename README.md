@@ -33,6 +33,10 @@ no cmd commands. Updating replaces tracked code files only: your
 untracked and are never touched. Keep the "HTM Studio Server" window open
 while using it.
 
+For a Desktop icon: right-click `start_htm.bat` → **Show more options** →
+**Send to** → **Desktop (create shortcut)**. Make a shortcut — do not copy
+the file itself to the Desktop.
+
 One-line clone + run (Command Prompt or PowerShell, with Git installed):
 
 ```bat
