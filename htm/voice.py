@@ -33,7 +33,7 @@ CACHE_DIR = os.path.join(TOOL_DIR, "cache", "voice")
 USER_SITE = os.path.expanduser("~/.local/lib/python3.12/site-packages")
 
 DEFAULT_CONFIG = {
-    "voice": {"backend": "auto"},
+    "voice": {"backend": "auto", "language": "en"},
     "elevenlabs": {
         "api_key_env": "ELEVENLABS_API_KEY",
         "api_key": "",
@@ -138,6 +138,10 @@ def config_status(cfg):
         },
         "cache_lines": cached,
         "backend_setting": cfg["voice"].get("backend", "auto"),
+        "language_setting": cfg["voice"].get("language", "en"),
+        "languages": LANGUAGES,
+        "backend_languages": {k: sorted(v)
+                              for k, v in BACKEND_LANGUAGES.items()},
     }
 
 
@@ -182,9 +186,78 @@ def voice_id_for(cfg, backend):
     return "local-clone"
 
 
-def cache_key(backend, voice_id, text):
-    h = hashlib.sha1(f"{backend}|{voice_id}|{text}".encode()).hexdigest()
-    return h[:24]
+# ------------------------------------------------------------- languages
+# Auto-voice language selector. Support is honest per backend:
+#   moss        20 languages incl. English/Japanese/Spanish — NOT
+#               Bangla (OpenMOSS MOSS-TTS-Nano language list); the
+#               language is inferred from the text, no code parameter.
+#   elevenlabs  multilingual model: en/ja/bn/es, language_code sent.
+#   chatterbox  English clone only.
+LANGUAGES = {
+    "auto": "Auto-detect from script",
+    "en": "English",
+    "ja": "Japanese",
+    "bn": "Bangla",
+    "es": "Spanish",
+}
+BACKEND_LANGUAGES = {
+    "moss": {"en", "ja", "es"},
+    "elevenlabs": {"en", "ja", "bn", "es"},
+    "chatterbox": {"en"},
+}
+
+
+def detect_language(text):
+    """Script-based detection: kana/kanji -> ja, Bengali -> bn,
+    Spanish markers -> es, else en."""
+    if any("\u3040" <= c <= "\u30ff" or "\u4e00" <= c <= "\u9fff"
+           for c in text):
+        return "ja"
+    if any("\u0980" <= c <= "\u09ff" for c in text):
+        return "bn"
+    low = " " + text.lower() + " "
+    if any(c in text for c in "ñ¡¿áéíóúÁÉÍÓÚ") or sum(
+            w in low for w in (" el ", " la ", " los ", " las ", " de ",
+                               " que ", " es ", " una ", " por ",
+                               " para ", " con ")) >= 3:
+        return "es"
+    return "en"
+
+
+def resolve_language(cfg, requested=None, script_text=""):
+    """Selected language (default English = previous behaviour)."""
+    lang = (requested or cfg.get("voice", {}).get("language")
+            or "en").lower()
+    if lang not in LANGUAGES:
+        raise RuntimeError(
+            f"unknown language {lang!r} (choose from {sorted(LANGUAGES)})")
+    if lang == "auto":
+        lang = detect_language(script_text)
+    return lang
+
+
+def check_language_support(backend, language):
+    """Raise a clear error instead of silently wrong speech."""
+    if language in BACKEND_LANGUAGES.get(backend, set()):
+        return
+    names = {"bn": "Bangla", "ja": "Japanese", "es": "Spanish",
+             "en": "English"}
+    if backend == "moss":
+        raise RuntimeError(
+            f"MOSS free clone does not support {names.get(language, language)} "
+            "(its 20 languages include English, Japanese and Spanish, "
+            "but not Bangla). Use ElevenLabs or Add-my-voice for Bangla.")
+    raise RuntimeError(
+        f"{backend} voice does not support "
+        f"{names.get(language, language)} (English only). "
+        "Use MOSS (free) or ElevenLabs, or Add-my-voice.")
+
+
+def cache_key(backend, voice_id, text, language="en"):
+    # English keeps the original key so existing caches stay valid.
+    seed = f"{backend}|{voice_id}|{text}" if language == "en" \
+        else f"{backend}|{voice_id}|{language}|{text}"
+    return hashlib.sha1(seed.encode()).hexdigest()[:24]
 
 
 def cache_paths(key):
@@ -235,13 +308,14 @@ def import_voice(src_dir, backend="chatterbox", voice_id="local-clone"):
 
 
 # ------------------------------------------------------------------ backends
-def _elevenlabs_one(cfg, text, out_wav):
+def _elevenlabs_one(cfg, text, out_wav, language="en"):
     key = elevenlabs_key(cfg)
     voice_id = cfg["elevenlabs"]["voice_id"]
     url = (f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}"
            f"?output_format=mp3_44100_128")
     body = json.dumps({
         "text": text,
+        "language_code": language,
         "model_id": cfg["elevenlabs"].get("model_id", "eleven_multilingual_v2"),
         "voice_settings": {
             "stability": cfg["elevenlabs"].get("stability", 0.5),
@@ -351,7 +425,8 @@ def _moss_batch(cfg, jobs, progress):
 
 
 # ------------------------------------------------------------------ main API
-def ensure_voice(lines, cfg, backend=None, verify=True, progress=None):
+def ensure_voice(lines, cfg, backend=None, verify=True, progress=None,
+                 language=None):
     """Make sure every line has a cached wav. Returns (paths, report).
 
     lines: parser Line objects (uses .id and .text).
@@ -360,17 +435,20 @@ def ensure_voice(lines, cfg, backend=None, verify=True, progress=None):
     progress = progress or (lambda *a: None)
     os.makedirs(CACHE_DIR, exist_ok=True)
     backend = resolve_backend(cfg, backend)
+    language = resolve_language(
+        cfg, language, " ".join(ln.text for ln in lines))
+    check_language_support(backend, language)
     vid = voice_id_for(cfg, backend)
 
     paths, todo = {}, []
     for ln in lines:
-        key = cache_key(backend, vid, ln.text)
+        key = cache_key(backend, vid, ln.text, language)
         wav, _ = cache_paths(key)
         if os.path.exists(wav):
             paths[ln.id] = wav
         else:
             todo.append((ln, key, wav))
-    report = dict(backend=backend, total=len(lines),
+    report = dict(backend=backend, language=language, total=len(lines),
                   cached=len(lines) - len(todo), generated=0,
                   regenerated=0, flagged=[])
     progress("voice", report["cached"], len(lines),
@@ -386,7 +464,7 @@ def ensure_voice(lines, cfg, backend=None, verify=True, progress=None):
 
             def one(job):
                 ln, key, wav = job
-                _elevenlabs_one(cfg, ln.text, wav)
+                _elevenlabs_one(cfg, ln.text, wav, language)
                 done[0] += 1
                 progress("voice", report["cached"] + done[0], len(lines),
                          f"ElevenLabs line {ln.id}")
@@ -407,6 +485,7 @@ def ensure_voice(lines, cfg, backend=None, verify=True, progress=None):
         for ln, key, wav in jobs:
             paths[ln.id] = wav
             _save_meta(key, dict(text=ln.text, backend=backend, voice_id=vid,
+                                 language=language,
                                  dur=wav_duration(wav), verify=None))
             report["generated"] += 1
 
@@ -417,7 +496,7 @@ def ensure_voice(lines, cfg, backend=None, verify=True, progress=None):
         bad = []
         checked = 0
         for ln in lines:
-            key = cache_key(backend, vid, ln.text)
+            key = cache_key(backend, vid, ln.text, language)
             wav, mp = cache_paths(key)
             meta = {}
             if os.path.exists(mp):
@@ -426,7 +505,7 @@ def ensure_voice(lines, cfg, backend=None, verify=True, progress=None):
             if meta.get("verify") in ("match", "imported") or \
                     (meta.get("verify") and "MATCH" in str(meta["verify"])):
                 continue
-            ok, transcript = timings.verify_line(ln.text, wav)
+            ok, transcript = timings.verify_line(ln.text, wav, language)
             checked += 1
             progress("verify", checked, len(lines),
                      f"verified {ln.id}: {'match' if ok else 'MISMATCH'}")
@@ -445,7 +524,7 @@ def ensure_voice(lines, cfg, backend=None, verify=True, progress=None):
             generate([(ln, key, wav) for ln, key, wav, _tr in bad])
             report["regenerated"] = len(bad)
             for ln, key, wav, _tr in bad:
-                ok, transcript = timings.verify_line(ln.text, wav)
+                ok, transcript = timings.verify_line(ln.text, wav, language)
                 meta = dict(text=ln.text, backend=backend, voice_id=vid,
                             dur=wav_duration(wav),
                             verify="match" if ok else f"flagged: {transcript}")

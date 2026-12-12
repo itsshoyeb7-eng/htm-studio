@@ -15,6 +15,7 @@ from multiprocessing import Pool
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from . import b1 as b1mod
 from . import expressions, fonts, packs, rig, scenes, textanim, timings
 from .rig import W, H
 
@@ -29,7 +30,8 @@ def _load_wav_24k(path):
 
 
 def build_timeline(lines, voice_paths, cfg, narrator=None, progress=None,
-                   pack=None, text_settings=None, uploaded=None):
+                   pack=None, text_settings=None, uploaded=None,
+                   language="en"):
     """Returns a picklable timeline dict + stage timing info.
 
     `pack` is the selected niche/template pack (htm.packs); its scene
@@ -86,7 +88,7 @@ def build_timeline(lines, voice_paths, cfg, narrator=None, progress=None,
         # ---- word timings (cached whisper)
         line_words = {}
         for i, ln in enumerate(lines):
-            ww = timings.transcribe_words(voice_paths[ln.id])
+            ww = timings.transcribe_words(voice_paths[ln.id], language)
             aligned = timings.align_words(ln.text, ww, durations[ln.id])
             for w in aligned:
                 w["start"] += starts[ln.id]
@@ -107,9 +109,17 @@ def build_timeline(lines, voice_paths, cfg, narrator=None, progress=None,
 
     # ---- shots (each shot holds until the next shot's first line;
     # for generated voice that equals last-line-end + gap, as before)
+    is_b1 = getattr(pack, "renderer", "family") == "b1"
     shots = []
-    for ln in lines:
-        if not shots or shots[-1]["shot_id"] != ln.shot_id:
+    for idx, ln in enumerate(lines):
+        if is_b1:
+            # B1: one narration line = one shot, card in every shot
+            shots.append(dict(shot_id=idx, template="b1",
+                              tod=ln.time_of_day, placed=[],
+                              start=starts[ln.id], end=0.0,
+                              endcard=ln.endcard,
+                              endcard_text=ln.text if ln.endcard else None))
+        elif not shots or shots[-1]["shot_id"] != ln.shot_id:
             placed = scenes.resolve_cast(ln.template, ln.cast,
                                          templates=pack.templates,
                                          characters=pack.characters)
@@ -153,9 +163,9 @@ def build_timeline(lines, voice_paths, cfg, narrator=None, progress=None,
                              transition=tr.transition)
                   for name, tr in tracks.items()}
 
-    # ---- bubbles (dialogue + thought segments)
+    # ---- bubbles (dialogue + thought segments; B1 has none)
     bubbles = []
-    for ln in lines:
+    for ln in ([] if is_b1 else lines):
         words = line_words[ln.id]
         for seg in ln.segments:
             if seg["kind"] not in ("dialogue", "thought"):
@@ -187,7 +197,7 @@ def build_timeline(lines, voice_paths, cfg, narrator=None, progress=None,
         eff_text["words_per_phrase"] = min(
             eff_text.get("words_per_phrase", 8), 5)
     animator = textanim.TextAnimator(eff_text)
-    for i, ln in enumerate(lines):
+    for i, ln in enumerate([] if is_b1 else lines):
         if ln.kind != "narration" or ln.endcard:
             continue
         nxt = starts[lines[i + 1].id] if i + 1 < len(lines) else None
@@ -208,7 +218,21 @@ def build_timeline(lines, voice_paths, cfg, narrator=None, progress=None,
                                end=starts[ln.id] + durations[ln.id], mouth=mouth,
                                kind=ln.kind))
 
+    b1_data = None
+    if is_b1:
+        b1_shots, b1_captions = [], []
+        for idx, ln in enumerate(lines):
+            meta = b1mod.plan_line(ln, idx)
+            b1_shots.append(dict(start=shots[idx]["start"],
+                                 end=shots[idx]["end"], meta=meta))
+            if not ln.endcard:
+                b1_captions += b1mod.caption_chunks(
+                    line_words[ln.id], starts[ln.id],
+                    starts[ln.id] + durations[ln.id])
+        b1_data = dict(shots=b1_shots, captions=b1_captions)
+
     timeline = dict(
+        b1=b1_data, language=language,
         total=total, n_frames=n_frames, env=env, combined=combined, sr=sr,
         shots=shots, tracks=track_data, bubbles=bubbles,
         phrases=phrase_data, line_spans=line_spans,
@@ -293,6 +317,8 @@ class FrameRenderer:
     def frame(self, f):
         tl = self.tl
         t = f / FPS
+        if tl.get("b1"):
+            return b1mod.draw_frame(tl, t, tl["text_settings"])
         shot = self._shot(t)
         base, anchors = self._base(shot)
         im = base.copy()

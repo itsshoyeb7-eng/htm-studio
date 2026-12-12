@@ -4,7 +4,7 @@ Script in → finished 1920×1080 episode out. One pipeline, two front-ends:
 a **web dashboard** and a **CLI**, both driving the same backend.
 
 At the top of the dashboard is the **niche / template switcher**: pick a
-template pack (right now exactly one — **Animated Family Drama**), paste
+template pack (**Animated Family Drama** or **B1 Stickman**), paste
 any script, select a voice, press Generate, and the video is made in
 that pack's template: its scene templates, characters, expression
 presets, text style and end card.
@@ -80,7 +80,8 @@ python htm.py import-voice path/to/old-build # seed voice cache
 - **Niche / Template switcher** (top card) — one card per template
   pack, showing its niche and name; the selected pack drives the whole
   build and reloads the reference panels, text defaults and sample
-  script. Currently one pack: **Animated Family Drama**.
+  script. Two approved packs: **Animated Family Drama** and
+  **B1 Stickman** (Psychology / Curiosity).
 Main view shows only the main features (Shoyeb's cleanup rule — some
 options stay hidden in the backend):
 
@@ -246,6 +247,47 @@ re-render of an existing episode ≈ 9 min.
 time further at some quality/file-size cost. Whisper model is
 configurable (`timings.model`: `small` default, `base` ≈ 2× faster).
 
+## B1 Stickman pack
+
+Shoyeb's proven B1 format (crypto satire; Kagaku6 Japanese videos),
+ported same-to-same — **not** from Stickman Motion Studio templates:
+headline top-left + red underline, grey sub, info **card in every
+shot**, big stickman actor with prop on the right moving progressively
+forward (**no idle sway**), caption chunk bottom-centre with no
+background, synced to the voice. One narration line = one shot.
+The original builds used a fresh AI actor illustration per scene; the
+tool code-draws the stickman in the same grammar (layout/card/text/
+motion are the proven ones).
+
+Script: plain numbered lines work (original B1 style), or
+`[NARRATION]` lines with an optional override before a line:
+
+```
+[B1: headline | sub | card word | icon]
+[NARRATION] ...
+```
+
+Without `[B1: ...]`, headline/sub/card/icon are derived from the line
+(EN/JA/BN/ES keywords). Icons: question clock brain heart star slot
+infinity book finger crowd bell belloff badge gear key door moon
+comment phone cash coin chart chartdown cake mirror trophy sun ghost
+loop calendar check cross.
+
+## Voice language
+
+Auto voice has a **language selector** (dashboard main view, CLI
+`--language`, config `voice.language`; default English):
+**English, Japanese, Bangla, Spanish, Auto-detect** (from the script).
+It drives the voice backend, whisper verification/timings, and the
+subtitle font (Japanese/Bangla glyphs). Honest support:
+
+- **MOSS free clone**: English / Japanese / Spanish (20 languages,
+  inferred from text) — **not Bangla**; selecting Bangla with MOSS
+  gives a clear error instead of wrong speech.
+- **ElevenLabs**: all four (`language_code` is sent).
+- **Chatterbox**: English only.
+- **Add-my-voice**: any language; the selector drives transcription.
+
 ## Niche / template packs
 
 A *pack* is one niche's complete template: name + niche label, scene
@@ -257,8 +299,10 @@ default comes from `config.json` → `template.pack`, else the built-in
 
 > **Rule (Shoyeb): templates are never invented.** Only templates we
 > have already built **and Shoyeb approved as good** go into the
-> switcher. Right now that is exactly one: Animated Family Drama
-> (Part 1 v3, approved 2026-12-12). No placeholder or fake niche packs
+> switcher. Right now that is two: Animated Family Drama
+> (Part 1 v3, approved 2026-12-12) and B1 Stickman (crypto satire
+> approved; Kagaku6 Japanese builds; added 2026-12-12 same-to-same).
+> No placeholder or fake niche packs
 > to make the switcher look full. A future niche is added only after
 > Shoyeb directs the build, it turns out good, and he approves it.
 
@@ -344,6 +388,7 @@ uploads/                uploaded voice files (dashboard Add-my-voice)
 htm/moss_worker.py      MOSS clone batch worker (sequential, ~4.8 GB RAM)
 htm/moss_runtime/       vendored MOSS-TTS-Nano ONNX runtime (Apache-2.0)
 htm/fonts.py            cross-platform subtitle font families
+htm/b1.py               B1 Stickman pack renderer (headline/card/actor/caption)
 htm/moss_worker.py      MOSS clone batch worker (sequential, ~4.8 GB RAM)
 htm/moss_runtime/       vendored MOSS-TTS-Nano ONNX runtime (Apache-2.0)
 htm/fonts.py            cross-platform subtitle font families

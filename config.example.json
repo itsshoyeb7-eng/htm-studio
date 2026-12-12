@@ -32,7 +32,8 @@
   "font": "dejavu"
  },
  "voice": {
-  "backend": "auto"
+  "backend": "auto",
+  "language": "en"
  },
  "timings": {
   "model": "small"

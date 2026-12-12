@@ -54,6 +54,8 @@ SCENE_RE = re.compile(
 LINE_RE = re.compile(r"^\[(NARRATION|DIALOGUE|THOUGHT)(?::\s*([A-Za-z ]+))?\]\s*(.*)$")
 CAST_RE = re.compile(r"^\[(CAST|SHOT)(?::\s*([^\]]+))?\]\s*$")
 ENDCARD_RE = re.compile(r"^\[ENDCARD\]\s*(.*)$")
+# B1 pack per-line override: [B1: headline | sub | card | icon]
+B1_RE = re.compile(r"^\[B1(?::\s*([^\]]+))?\]\s*$")
 INLINE_RE = re.compile(r"\[(THOUGHT|DIALOGUE):\s*([A-Za-z ]+)\]\s*")
 EMO_RE = re.compile(r"\{([A-Za-z]+)(?::([A-Za-z]+))?\}")
 
@@ -61,7 +63,7 @@ EMO_RE = re.compile(r"\{([A-Za-z]+)(?::([A-Za-z]+))?\}")
 class Line:
     __slots__ = ("id", "scene_no", "shot_id", "kind", "speaker", "text",
                  "segments", "emotions", "cast", "template", "time_of_day",
-                 "endcard")
+                 "endcard", "b1")
 
     def __init__(self, **kw):
         for k in self.__slots__:
@@ -173,6 +175,8 @@ def parse_script(text, narrator=None, pack=None):
     template = default_template
     time_of_day = "day"
     cast = None            # list of cast dicts, or None = template default
+    pending_b1 = None      # [B1: ...] meta for the next line
+    is_b1 = getattr(pack, "renderer", "family") == "b1"
     shot_id = -1
     shot_key = None
 
@@ -221,10 +225,18 @@ def parse_script(text, narrator=None, pack=None):
             # [DIALOGUE] lines is one implicit scene. Other preamble
             # text before the first scene/line is ignored.
             if LINE_RE.match(line) or CAST_RE.match(line) or \
-                    ENDCARD_RE.match(line):
+                    ENDCARD_RE.match(line) or is_b1:
                 scene_no = 1
             else:
                 continue
+        m = B1_RE.match(line)
+        if m:
+            parts = [p.strip() for p in (m.group(1) or "").split("|")]
+            keys = ("headline", "sub", "card", "icon")
+            pending_b1 = {k: v for k, v in zip(keys, parts) if v}
+            if scene_no is None:
+                scene_no = 1
+            continue
         m = CAST_RE.match(line)
         if m:
             spec = (m.group(2) or "").strip()
@@ -265,7 +277,26 @@ def parse_script(text, narrator=None, pack=None):
                 shot_id=current_shot(), kind=kind, speaker=speaker,
                 text=spoken, segments=segs, emotions=emo, cast=cast,
                 template="endcard" if endcard else template,
-                time_of_day=time_of_day, endcard=endcard))
+                time_of_day=time_of_day, endcard=endcard, b1=pending_b1))
+            pending_b1 = None
+            continue
+        if is_b1:
+            # B1 native script style: plain (optionally numbered) lines,
+            # one narration beat per line.
+            body = re.sub(r"^\d+[.)]\s*", "", line).strip()
+            body, emo = _extract_emotions(body, known_emotions)
+            if body:
+                if scene_no is None:
+                    scene_no = 1
+                segs = _segments("narration", narrator, body)
+                lines.append(Line(
+                    id=f"L{len(lines)+1:03d}", scene_no=scene_no,
+                    shot_id=len(lines), kind="narration",
+                    speaker=narrator, text=body, segments=segs,
+                    emotions=emo, cast=None, template="b1",
+                    time_of_day=time_of_day, endcard=False,
+                    b1=pending_b1))
+                pending_b1 = None
             continue
         # unrecognised line inside a scene: ignore (notes, stage directions)
     scenes = sorted({l.scene_no for l in lines})

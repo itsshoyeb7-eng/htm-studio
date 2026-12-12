@@ -31,7 +31,10 @@ taking the tool down.
 
 RULE (Shoyeb): templates are never invented. Only templates already
 built AND approved by Shoyeb as good go into the switcher — currently
-exactly one, Animated Family Drama (Part 1 v3, approved 2026-12-12).
+two: Animated Family Drama (Part 1 v3, approved 2026-12-12) and
+B1 Stickman (crypto satire approved "Video ta valo hoice"; Kagaku6
+Japanese builds; added 2026-12-12 at his order, same-to-same port of
+the proven B1 build, NOT from Stickman Motion Studio templates).
 No placeholder/fake niche packs. A future niche is added only after
 Shoyeb directs the build, it turns out good, and he approves it.
 """
@@ -69,7 +72,7 @@ class TemplatePack:
                  templates=None, characters=None, poses=None,
                  expressions_=None, setting_map=None, text_style=None,
                  end_card=None, sample_script="", narrator="Daniel",
-                 source="built-in"):
+                 source="built-in", renderer="family"):
         self.id = id
         self.name = name
         self.niche = niche
@@ -92,6 +95,7 @@ class TemplatePack:
         self.sample_script = sample_script
         self.narrator = narrator
         self.source = source
+        self.renderer = renderer
         self._validate()
 
     def _validate(self):
@@ -118,6 +122,7 @@ class TemplatePack:
         """Dashboard JSON: everything the reference panels show."""
         d = self.summary()
         d.update(
+            renderer=self.renderer,
             templates=[dict(name=n, label=t.label,
                             description=t.description,
                             slots=list(t.slots),
@@ -164,6 +169,57 @@ def _builtin_pack():
         source="built-in",
     )
 
+
+
+B1_SAMPLE = """# なぜスマホをやめられないのか？
+[B1: やめられない理由 | 意志の問題じゃない | 意志じゃない | question]
+[NARRATION] なぜスマホをやめられないのか？理由は、あなたの意志が弱いからではありません。
+[B1: 気づけば1時間 | 寝る前の少しだけ | 1時間経過 | clock]
+[NARRATION] 夜、寝る前に少しだけ見るつもりが、気づけば一時間が過ぎていた。そんな経験、ありませんか？
+[B1: 脳 vs 天才たち | 仕組みとの戦い | 脳が戦ってる | brain]
+[NARRATION] 実はあなたの脳は、世界中の天才たちが作った仕組みと戦っているのです。
+[B1: 秘密1 ドーパミン | 脳のご褒美 | ご褒美が出る | heart]
+[NARRATION] 秘密その一、ドーパミンです。新しい投稿を見るたび、脳は小さなご褒美を出します。
+[B1: 通知を切る | 音を止めるだけ | 通知オフ | belloff]
+[NARRATION] まず通知を切ること。脳を呼ぶ音を止めるだけで、確認する回数は減ります。
+"""
+
+
+class _B1Template(scenes.Template):
+    label = "B1 shot"
+    description = ("Headline + red underline + info card left, big "
+                   "stickman actor right, caption bottom. One line = "
+                   "one shot, card in every shot, no idle sway.")
+    slots = {}
+    default_cast = {}
+
+
+def _b1_pack():
+    """B1 Stickman — port of the proven B1 build (see htm/b1.py)."""
+    return TemplatePack(
+        id="b1-stickman",
+        name="B1 Stickman",
+        niche="Psychology / Curiosity",
+        description="Proven B1 format: headline + info card in every "
+                    "shot, big stickman actor, caption synced to "
+                    "voice, no idle sway. Japanese / English / "
+                    "Bangla / Spanish scripts.",
+        templates={"b1": _B1Template()},
+        characters={"stickman": rig.CHARACTERS["daniel"]},
+        poses=["tap", "point", "step", "kick", "think", "celebrate",
+               "tired", "hold"],
+        expressions_=dict(expressions.PRESETS),
+        setting_map={"b1": "b1"},
+        text_style=dict(enabled=True, font_size=48,
+                        text_color="#191916", spoken_color="#ec4338",
+                        font="noto-jp"),
+        end_card=dict(bg=(252, 252, 249), fg=(25, 25, 22),
+                      font_size=84, default_text="To be continued."),
+        sample_script=B1_SAMPLE,
+        narrator="Narrator",
+        source="built-in",
+        renderer="b1",
+    )
 
 # ------------------------------------------------------------ drop-in packs
 def _subset(pool, wanted, what, pack_id):
@@ -257,7 +313,8 @@ def _registry():
     stamp = tuple((p, os.path.getmtime(p)) for p in files)
     if _cache["stamp"] == stamp:
         return _cache["packs"], _cache["errors"]
-    packs = {DEFAULT_PACK_ID: _builtin_pack()}
+    packs = {DEFAULT_PACK_ID: _builtin_pack(),
+             "b1-stickman": _b1_pack()}
     errors = []
     for path in files:
         try:

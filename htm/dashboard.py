@@ -96,7 +96,7 @@ def api_info(pack_id=None):
 
 
 def analyze(script_text, backend_req=None, pack_id=None,
-            voice_mode=None):
+            voice_mode=None, language=None):
     cfg = voice.load_config()
     pack = packs.get_pack(pack_id, cfg=cfg)
     parsed = script_parse.parse_script(script_text, pack=pack)
@@ -118,12 +118,16 @@ def analyze(script_text, backend_req=None, pack_id=None,
                     voice_to_generate=0, warning=warning)
     try:
         backend = voice.resolve_backend(cfg, backend_req)
+        lang = voice.resolve_language(
+            cfg, language, " ".join(l.text for l in lines))
+        voice.check_language_support(backend, lang)
     except RuntimeError as e:
         return dict(error=str(e), lines=len(lines))
     vid = voice.voice_id_for(cfg, backend)
     cached = 0
     for ln in lines:
-        wav, _ = voice.cache_paths(voice.cache_key(backend, vid, ln.text))
+        wav, _ = voice.cache_paths(
+            voice.cache_key(backend, vid, ln.text, lang))
         if os.path.exists(wav):
             cached += 1
     return dict(pack=pack.id, pack_name=pack.name,
@@ -155,6 +159,7 @@ def _run_job(job_id, payload):
             script=script_path, out=out_path,
             scene=payload.get("scene") or None,
             voice=payload.get("backend") or None,
+            language=payload.get("language") or None,
             pack=payload.get("pack") or None,
             ratio=payload.get("ratio") or None,
             voice_file=(voice_upload.upload_path(
@@ -253,7 +258,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, analyze(payload.get("script", ""),
                                                payload.get("backend"),
                                                payload.get("pack"),
-                                               payload.get("voice_mode")))
+                                               payload.get("voice_mode"),
+                                               payload.get("language")))
             except ValueError as e:
                 return self._send(400, dict(error=str(e)))
         if path == "/api/generate":
@@ -482,6 +488,17 @@ input[type=range]{width:100%;accent-color:var(--acc)}
         <label><input type="radio" name="be" value="moss"> MOSS clone (free)</label>
         <label><input type="radio" name="be" value="chatterbox"> Chatterbox (slow fallback)</label>
       </div>
+      <div style="margin-top:10px"><label>Voice language</label>
+      <div class="radio" id="language">
+        <label><input type="radio" name="lang" value="en" checked> English</label>
+        <label><input type="radio" name="lang" value="ja"> Japanese</label>
+        <label><input type="radio" name="lang" value="bn"> Bangla</label>
+        <label><input type="radio" name="lang" value="es"> Spanish</label>
+        <label><input type="radio" name="lang" value="auto"> Auto-detect</label>
+      </div>
+      <div class="hint">Free MOSS clone speaks English, Japanese and
+        Spanish — not Bangla (Bangla needs ElevenLabs or Add-my-voice).
+        Language also drives subtitle font + voice checking.</div></div>
       <div class="hint" id="voicehint"></div>
       <div style="margin-top:12px">
         <label for="reffile">Your voice sample — for the free clone
@@ -639,6 +656,9 @@ async function loadInfo(packId){
   document.querySelector('.sheet').src=
     '/templates.png?pack='+encodeURIComponent(currentPack);
   const s=INFO.status;
+  if(s.language_setting){const el=document.querySelector(
+    'input[name=lang][value="'+s.language_setting+'"]');
+    if(el) el.checked=true;}
   $('badges').innerHTML=
     `<span class="badge">ElevenLabs: ${s.elevenlabs.ready?'<b>ready</b>':'<span class="off">not configured</span>'}</span>`+
     `<span class="badge">MOSS clone (free): ${s.moss&&s.moss.ready?'<b>ready</b>'+(s.moss.models_downloaded?'':' (model downloads on first use)'):'<span class="off">missing ref</span>'}</span>`+
@@ -675,6 +695,7 @@ async function loadInfo(packId){
   analyze();
 }
 function backend(){return document.querySelector('input[name=be]:checked').value}
+function language(){return document.querySelector('input[name=lang]:checked').value}
 function voiceMode(){return document.querySelector('input[name=vm]:checked').value}
 function ratio(){return document.querySelector('input[name=ratio]:checked').value}
 function fmtDur(secs){
@@ -729,7 +750,7 @@ let analyzeTimer=null;
 async function analyze(){
   const r=await (await fetch('/api/analyze',{method:'POST',
     headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({script:$('script').value,backend:backend(),pack:currentPack,voice_mode:voiceMode()})})).json();
+    body:JSON.stringify({script:$('script').value,backend:backend(),pack:currentPack,voice_mode:voiceMode(),language:language()})})).json();
   scriptOk=!r.error && !r.warning && r.lines>0 && r.words>0;
   $('analyze').className=scriptOk?'':'warn';
   $('analyze').textContent = r.error ? '⚠ '+r.error :
@@ -741,6 +762,8 @@ async function analyze(){
 $('script').addEventListener('input',()=>{clearTimeout(analyzeTimer);
   analyzeTimer=setTimeout(analyze,500)});
 document.querySelectorAll('input[name=be]').forEach(el=>
+  el.addEventListener('change',analyze));
+document.querySelectorAll('input[name=lang]').forEach(el=>
   el.addEventListener('change',analyze));
 const STAGE_LABEL={voice:'Voice generation',verify:'Voice verification',
   timings:'Word timings',render:'Render + encode'};
@@ -785,7 +808,7 @@ $('gen').addEventListener('click',async()=>{
   const full=$('quality').value==='full';
   const [w,h]=vertical ? (full?[1080,1920]:[720,1280])
                        : (full?[1920,1080]:[1280,720]);
-  const payload={script:$('script').value,backend:backend(),pack:currentPack,
+  const payload={script:$('script').value,backend:backend(),language:language(),pack:currentPack,
     voice_mode:voiceMode(),voice_upload_id:voiceUploadId,ratio:ratio(),
     scene:$('scene').value.trim()||null,no_verify:$('noverify').checked,
     text:subState(),
