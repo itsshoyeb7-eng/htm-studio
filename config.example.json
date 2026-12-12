@@ -24,7 +24,12 @@
  "text": {
   "enabled": true,
   "font_size": 58,
-  "words_per_phrase": 8
+  "words_per_phrase": 8,
+  "x_pct": 50.0,
+  "y_pct": 92.8,
+  "text_color": "#ffffff",
+  "spoken_color": "#ffd500",
+  "font": "dejavu"
  },
  "voice": {
   "backend": "auto"
@@ -34,5 +39,10 @@
  },
  "template": {
   "pack": "animated-family-drama"
+ },
+ "moss": {
+  "ref_wav": "",
+  "model_dir": "models/moss",
+  "threads": 2
  }
 }

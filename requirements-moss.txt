@@ -1,0 +1,9 @@
+# Free MOSS-TTS-Nano voice-clone backend (default free auto-voice).
+# Install:  python -m pip install -r requirements-moss.txt
+# Model weights (~728 MB, Apache-2.0) download automatically on first
+# use into models/moss/ — they are git-ignored, never committed.
+# Peak RAM while generating: ~4.8 GB (lines run sequentially).
+onnxruntime>=1.17
+sentencepiece>=0.2
+soundfile>=0.12
+huggingface_hub>=0.23

@@ -38,6 +38,9 @@ if errorlevel 1 (
   echo.
 )
 
+echo Note: free MOSS voice clone needs: .venv\Scripts\python -m pip install -r requirements-moss.txt
+echo ^(model ~728 MB downloads on first use; Add-my-voice / ElevenLabs work without it^)
+echo.
 echo Starting HTM Studio...
 start "HTM Studio Server" /min "%VENV_PY%" htm.py serve --host 127.0.0.1 --port 8765
 

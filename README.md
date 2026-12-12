@@ -24,7 +24,7 @@ Download or clone this repository, then **double-click `start_htm.bat`**.
 On the first run it creates `.venv`, installs the core Python
 dependencies, starts the local server, **waits until the dashboard
 responds**, and only then opens <http://127.0.0.1:8765> in your browser.
-Keep the minimized “HTM Studio Server” window open while using it.
+Keep the minimized "HTM Studio Server" window open while using it.
 
 One-line clone + run (Command Prompt or PowerShell, with Git installed):
 
@@ -33,9 +33,12 @@ git clone https://github.com/itsshoyeb7-eng/htm-studio.git && cd htm-studio && s
 ```
 
 Requirements: Python 3.10+ and FFmpeg/ffprobe on `PATH`. The launcher
-installs `requirements.txt` into `.venv`; the optional local voice-clone
+installs `requirements.txt` into `.venv`. The free MOSS voice clone
+needs one extra step: `python -m pip install -r requirements-moss.txt`
+(model ~728 MB then downloads on first use). The optional Chatterbox
 backend has separate heavy dependencies in
-`requirements-local-clone.txt`.
+`requirements-local-clone.txt`. Put your local reference voice as
+`ref.wav` in the tool folder for the clone backends (git-ignored).
 
 ### Command line
 
@@ -44,7 +47,7 @@ cd htm-studio
 python -m pip install -r requirements.txt
 
 # Web dashboard (localhost only)
-python htm.py serve                  # http://127.0.0.1:8765
+python htm.py serve                 # http://127.0.0.1:8765
 
 # CLI
 python htm.py build script.md --out episode.mp4
@@ -78,8 +81,18 @@ options stay hidden in the backend):
   scenes, shots, lines, words and the **estimated length** (from the
   script + voice pace). There is deliberately **no duration setting**:
   video length comes from the script + voice automatically.
+- **Subtitle text** — on/off toggle for the word-by-word narration
+  text (off = no narration text burned in; speech/thought bubbles
+  still show), a **drag-to-position preview** (drag the text anywhere
+  on the frame; position is stored as % of frame width/height, so it
+  works for both 16:9 and 9:16), text colour, spoken-word highlight
+  colour, font selector and size slider. Default = the approved look:
+  bottom-centre, bold white, yellow spoken word. CLI equivalents:
+  `--no-text --text-x 50 --text-y 10 --text-color #ffffff
+  --highlight-color #ffd500 --font serif --font-size 64`.
 - **Voice select** — two choices: **Auto voice** (the tool generates
-  it: ElevenLabs API / local clone) or **Add my voice** (upload one
+  it: ElevenLabs API / free MOSS clone / Chatterbox fallback) or
+  **Add my voice** (upload one
   full-episode audio file you generated elsewhere; the video syncs to
   it). See "Voice engines" below.
 - **Generate** — live per-stage progress bars (voice → verification →
@@ -113,7 +126,10 @@ are stripped from the spoken text.
 [NARRATION] To be continued.
 ```
 
-- **Scene header** `### Scene N — Title (time, setting)` — time is
+- **Scene header** `### Scene N — Title (time, setting)` — forgiving:
+  2–4 hashes, any case, em/en-dash, hyphen or colon all work
+  (`## SCENE 1 — KITCHEN — MORNING`, `## scene 2: hallway`), and a
+  script with no scene header at all is treated as one scene. Time is
   `morning|day|afternoon|evening|night` (lighting + window), setting picks
   the template: `kitchen`, `dining room`, `living room`, `bedroom`,
   `Mia's bedroom`, `office`, `street`, `coffee shop`, `hallway`.
@@ -170,11 +186,24 @@ Auto-voice backends are configured in `config.json`
      `ELEVENLABS_API_KEY` environment variable or
      `config.json` → `elevenlabs.api_key`. Never paste it in chat;
      the tool never logs or displays it.
-- **Local Chatterbox clone** — free, fully local, slow (~30× real-time:
+- **Local MOSS clone (default free backend)** — MOSS-TTS-Nano ONNX
+  (OpenMOSS-Team, Apache-2.0), fully local, ~3.4× real-time:
+  **~30 min voice per episode** (measured 17.9 s per line, exact
+  transcript). Uses the same local reference voice (`moss.ref_wav`,
+  empty = reuse `chatterbox.ref_wav`; never uploaded anywhere).
+  Setup: `python -m pip install -r requirements-moss.txt` — the model
+  weights (~728 MB) then **download automatically on first use** into
+  `models/moss/` (git-ignored, never committed; or download manually
+  from huggingface.co/OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX and
+  .../MOSS-Audio-Tokenizer-Nano-ONNX into that folder). Peak RAM
+  ~4.8 GB; lines generate sequentially, one at a time.
+- **Local Chatterbox clone** — free, fully local, slow fallback
+  (~30× real-time:
   an 8-minute voiceover takes ~4 hours). Reference voice: put your own local `ref.wav` in the tool
   folder (or set `chatterbox.ref_wav` in `config.json`). `ref.wav` is
   git-ignored and must never be committed.
-- **Auto** (default) uses ElevenLabs when configured, else the local clone.
+- **Auto** (default) uses ElevenLabs when configured, else the free
+  MOSS clone, else Chatterbox.
 
 Every line is **cached** by `hash(backend + voice + text)` in
 `cache/voice/`, so re-renders and script tweaks only generate changed
@@ -192,12 +221,15 @@ Measured on this machine (~1.5 shared CPUs; proof = Scene 15, 34.64s,
 |---|---|---|
 | Voice — cached | 0s (5/5 from cache) | 0s on re-renders |
 | Voice — ElevenLabs | n/a (not configured yet) | ~1–2 min (93 parallel API calls) |
-| Voice — local clone | n/a (cached) | ~4.5 hours (the one slow stage) |
+| Voice — MOSS clone (free) | ~18 s/line | ~30 min |
+| Voice — Chatterbox clone | n/a (cached) | ~4.5 hours (slow fallback) |
 | Verify + word timings | 44.6s first run incl. model load; 0.57s cached | ~3–6 min first run, seconds after (shared cache) |
 | Render + encode | 29.8s (34.9 fps) | ~8.5 min at 1080p30 |
 
-So: **ElevenLabs + warm caches ≈ 10–11 min per episode**; first run with
-a new script ≈ 13–17 min; re-render of an existing episode ≈ 9 min.
+So: **ElevenLabs + warm caches ≈ 10–11 min per episode**; free MOSS
+voice ≈ 40 min per episode; first run with a new script ≈ 13–17 min
+(ElevenLabs) plus one-time model downloads (MOSS ~728 MB, whisper);
+re-render of an existing episode ≈ 9 min.
 720p or the `ultrafast` x264 preset (config `render.preset`) cuts render
 time further at some quality/file-size cost. Whisper model is
 configurable (`timings.model`: `small` default, `base` ≈ 2× faster).
@@ -290,13 +322,19 @@ Text-style precedence: pack defaults < `config.json` `text` section
 ## Files
 
 ```
-start_htm.bat           Windows double-click launcher (waits, then opens browser)
 htm.py                  CLI entry (build/parse/packs/import-voice/templates/doctor/serve)
 htm/packs.py            niche/template pack registry (switcher backend)
 packs/                  drop-in pack definitions (approved templates only)
 htm/script_parse.py     script format parser
 htm/voice.py            voice backends + cache + verification
 htm/voice_upload.py     add-my-voice: upload, transcribe, align to script
+uploads/                uploaded voice files (dashboard Add-my-voice)
+htm/moss_worker.py      MOSS clone batch worker (sequential, ~4.8 GB RAM)
+htm/moss_runtime/       vendored MOSS-TTS-Nano ONNX runtime (Apache-2.0)
+htm/fonts.py            cross-platform subtitle font families
+htm/moss_worker.py      MOSS clone batch worker (sequential, ~4.8 GB RAM)
+htm/moss_runtime/       vendored MOSS-TTS-Nano ONNX runtime (Apache-2.0)
+htm/fonts.py            cross-platform subtitle font families
 htm/chatterbox_worker.py  local-clone batch worker
 htm/timings.py          whisper word timings + alignment
 htm/rig.py              characters, body primitives, expressive heads, poses
@@ -305,13 +343,17 @@ htm/expressions.py      emotion presets + tracks
 htm/textanim.py         narration text animation + bubbles
 htm/render.py           timeline + frame render + ffmpeg encode
 htm/dashboard.py        local web dashboard
-config.example.json     copy to config.json for local settings (config.json is git-ignored)
+start_htm.bat           Windows double-click launcher (waits, then opens browser)
+config.example.json     copy to config.json for local settings (git-ignored)
 requirements.txt        core Python dependencies
-requirements-local-clone.txt  optional heavy local-clone dependencies
+requirements-moss.txt   free MOSS clone dependencies
+requirements-local-clone.txt  optional heavy Chatterbox dependencies
 sample-script.md        sample Scene 15 script
+tests/                  parser regression tests
 cache/                  voice + timing caches (generated, git-ignored)
 jobs/                   dashboard build jobs (generated, git-ignored)
 uploads/                uploaded voice files (generated, git-ignored)
+models/                 MOSS weights (downloaded, git-ignored)
 ```
 
 ## Honest limits
@@ -323,4 +365,6 @@ uploads/                uploaded voice files (generated, git-ignored)
   template (30–60 min of drawing code), then it is reusable forever.
 - Expression quality depends on emotion tags in the script; untagged
   scripts still render but with flatter faces.
-- The local clone voice is the one slow stage; ElevenLabs removes it.
+- Free MOSS voice is ~30 min/episode at ~4.8 GB peak RAM; ElevenLabs
+  (or Add-my-voice) removes that stage. Chatterbox remains only as a
+  slow fallback.

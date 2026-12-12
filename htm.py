@@ -15,7 +15,7 @@ expressions, text style, end card). Default: config template.pack,
 else the built-in "Animated Family Drama" pack.
 
 Script in -> finished 1920x1080 episode out: voice generation
-(ElevenLabs API or local Chatterbox clone) OR an uploaded voice file
+(ElevenLabs API, local MOSS clone or Chatterbox fallback) OR an uploaded voice file
 (--voice-file, one full-episode track synced to the script), whisper
 word timings, template scenes, facial expressions, word-by-word
 narration text. See README.md for the script format and configuration.
@@ -71,6 +71,14 @@ def cmd_build(args, progress=_progress, cfg_overrides=None):
     text_settings = dict(pack.text_style)
     if "text" in cfg.get("_from_file", []):
         text_settings.update(cfg.get("text") or {})
+    # CLI subtitle flags (dashboard passes cfg_overrides instead)
+    for attr, key in (("no_text", "enabled"), ("text_x", "x_pct"),
+                      ("text_y", "y_pct"), ("text_color", "text_color"),
+                      ("highlight_color", "spoken_color"),
+                      ("font", "font"), ("font_size", "font_size")):
+        val = getattr(args, attr, None)
+        if val is not None and val is not False:
+            text_settings[key] = False if attr == "no_text" else val
     if cfg_overrides:
         for section, vals in cfg_overrides.items():
             if section == "text":
@@ -80,6 +88,11 @@ def cmd_build(args, progress=_progress, cfg_overrides=None):
     text = open(args.script).read()
     parsed = script_parse.parse_script(text, pack=pack)
     lines = parsed["lines"]
+    if not lines:
+        raise SystemExit(
+            "No lines found — check the script format "
+            "(lines start with [NARRATION] / [DIALOGUE: Name] / "
+            "[THOUGHT: Name], scenes with '## Scene 1 — kitchen')")
     if args.scene:
         wanted = {int(s) for s in str(args.scene).split(",")}
         lines = [l for l in lines if l.scene_no in wanted]
@@ -239,7 +252,7 @@ def main():
     b.add_argument("script")
     b.add_argument("--out", required=True)
     b.add_argument("--scene", help="only these scene numbers, e.g. 15 or 14,15")
-    b.add_argument("--voice", choices=["auto", "elevenlabs", "chatterbox"])
+    b.add_argument("--voice", choices=["auto", "elevenlabs", "moss", "chatterbox"])
     b.add_argument("--no-verify", action="store_true")
     b.add_argument("--jobs", type=int, default=4)
     b.add_argument("--config")
@@ -248,6 +261,18 @@ def main():
     b.add_argument("--ratio", choices=["16:9", "9:16"],
                    help="16:9 YouTube long or 9:16 Shorts/Reels "
                         "(true vertical composition)")
+    b.add_argument("--no-text", action="store_true",
+                   help="no narration subtitle text (bubbles still show)")
+    b.add_argument("--text-x", type=float,
+                   help="subtitle anchor x, %% of frame width (default 50)")
+    b.add_argument("--text-y", type=float,
+                   help="subtitle anchor y, %% of frame height (default 92.8)")
+    b.add_argument("--text-color", help="subtitle colour #rrggbb")
+    b.add_argument("--highlight-color",
+                   help="spoken-word highlight colour #rrggbb")
+    b.add_argument("--font", help="subtitle font id (dejavu, liberation, "
+                                  "noto, serif, mono)")
+    b.add_argument("--font-size", type=int, help="subtitle font size")
     b.add_argument("--voice-file",
                    help="uploaded voice file (one full-episode track) "
                         "instead of generated voice")
