@@ -18,6 +18,28 @@ script.md ──► parse ──► voice generation ──► word timings ─�
 
 ## Run it
 
+```bash
+cd ~/workspace/half-the-man/tool
+
+# Web dashboard (localhost only)
+python3 htm.py serve                 # http://127.0.0.1:8765
+
+# CLI
+python3 htm.py build script.md --out episode.mp4
+python3 htm.py build script.md --out scene15.mp4 --scene 15
+python3 htm.py build script.md --out ep.mp4 --pack animated-family-drama
+python3 htm.py build b1.md --out b1.mp4 --pack b1-stickman --language ja
+python3 htm.py parse script.md       # dry-run: scenes/shots/lines/words
+python3 htm.py packs                 # niche/template packs in the switcher
+python3 htm.py doctor                # backend/config status (no secrets)
+python3 htm.py templates             # scene-template contact sheet
+python3 htm.py import-voice ../part1 # seed voice cache from an old build
+```
+
+Windows: double-click `start_htm.bat` (auto-update + dashboard). For a
+Desktop icon, right-click it → **Show more options** → **Send to** →
+**Desktop (create shortcut)** — make a shortcut, do not copy the file itself.
+
 ### Windows — double-click
 
 Download or clone this repository, then **double-click `start_htm.bat`**.
@@ -76,7 +98,7 @@ python htm.py import-voice path/to/old-build # seed voice cache
 
 ## Dashboard
 
-`python htm.py serve` opens a single-page studio at
+`python3 htm.py serve` opens a single-page studio at
 <http://127.0.0.1:8765>:
 
 - **Niche / Template switcher** (top card) — one card per template
@@ -96,14 +118,16 @@ options stay hidden in the backend):
   scenes, shots, lines, words and the **estimated length** (from the
   script + voice pace). There is deliberately **no duration setting**:
   video length comes from the script + voice automatically.
-- **Subtitle text** — on/off toggle for **B1-style caption chunks**
-  (off = no narration text burned in; speech/thought bubbles still
-  show). A short chunk appears as one clean bold-ink line, pops/fades
-  in with its spoken words, and a red accent rule draws underneath —
-  no one-word karaoke. **Drag-to-position preview** (position stored
-  as % of frame, works for 16:9 and 9:16), text colour, accent-rule
-  colour, font selector and size slider. Default = B1 design:
-  bottom-centre, bold ink on a soft cream wash, red rule. CLI:
+- **Subtitle text** — on/off toggle for caption chunks (off = no
+  narration text burned in; speech/thought bubbles still show). A
+  short chunk appears as one **bold plain line in the bundled
+  Fredoka SemiBold animation font** (`assets/fonts/`, SIL OFL 1.1),
+  pops/fades/slides up gently with its spoken words — **no
+  background wash/pill, no underline/rule**, no one-word karaoke;
+  only a soft light halo keeps it readable over sets.
+  **Drag-to-position preview** (position stored as % of frame,
+  works for 16:9 and 9:16), text colour, font selector and size
+  slider. Default: bottom-centre, bold Fredoka ink. CLI:
   `--no-text --text-x 50 --text-y 10 --text-color #25231f
   --highlight-color #ec4338 --font serif --font-size 48`.
 - **Voice select** — two choices: **Auto voice** (the tool generates
@@ -121,7 +145,11 @@ options stay hidden in the backend):
   never cover faces, speech/thought bubbles pop in at their spoken
   moment, expressions land on their beat, symbolic overlay icons
   pop in beside the speaker at the exact keyword, and the camera
-  makes a gentle push-in per shot. Sets are smooth gradient rooms
+  makes a gentle push-in per shot. Animation pacing is deliberately
+  unhurried: entrances start just before their narration beat and
+  settle on the spoken word. Scenes follow the narration — use
+  `[CAST: ...]` / `[SHOT: ...]` splits so the picture (setting,
+  cast, pose, expression) shows what is being said, line by line. Sets are smooth gradient rooms
   with detailed props; characters are prettier (shaped hair, dress/
   shirt detail, hands, shoes, soft shading) and always straight.
   No walking/limb animation, no idle sway.
@@ -199,7 +227,7 @@ Two paths, both in the dashboard's main view:
   report shows the word-match percentage (a low match means the file
   probably isn't this script). An end-card line ("To be continued.")
   doesn't need to be spoken — the card holds after the voice ends.
-  CLI equivalent: `python htm.py build script.md --out ep.mp4
+  CLI equivalent: `python3 htm.py build script.md --out ep.mp4
   --voice-file my-voice.mp3`.
 - **Auto voice** — the tool generates the voice itself, line by line,
   with the backends below.
@@ -237,9 +265,8 @@ Auto-voice backends are configured in `config.json`
 - **Local Chatterbox clone** — free, fully local, slow fallback
   (~30× real-time:
   an 8-minute voiceover takes ~4 hours). Same reference resolution
-  as MOSS: uploaded/configured sample first (`ref.wav` in the tool
-  folder or `chatterbox.ref_wav` in `config.json`; git-ignored,
-  never committed), built-in voice otherwise.
+  as MOSS: uploaded/configured sample first, built-in voice
+  otherwise.
 - **Auto** (default) uses ElevenLabs when configured, else the free
   MOSS clone, else Chatterbox — language-aware, so e.g. Japanese
   never falls back to English-only Chatterbox while MOSS can do it.
@@ -458,30 +485,20 @@ uploads/                uploaded voice files (dashboard Add-my-voice)
 htm/moss_worker.py      MOSS clone batch worker (sequential, ~4.8 GB RAM)
 htm/moss_runtime/       vendored MOSS-TTS-Nano ONNX runtime (Apache-2.0)
 htm/fonts.py            cross-platform subtitle font families
-htm/b1.py               B1 Stickman pack renderer (headline/card/scene art/caption)
-assets/b1-art/          B1 scene-art library (72 illustrations + manifest.json)
-htm/moss_worker.py      MOSS clone batch worker (sequential, ~4.8 GB RAM)
-htm/moss_runtime/       vendored MOSS-TTS-Nano ONNX runtime (Apache-2.0)
-htm/fonts.py            cross-platform subtitle font families
 htm/chatterbox_worker.py  local-clone batch worker
 htm/timings.py          whisper word timings + alignment
 htm/rig.py              characters, body primitives, expressive heads, poses
 htm/scenes.py           smooth layered scene templates (slide-ready)
 htm/expressions.py      emotion presets + tracks
-htm/textanim.py         B1 caption chunks + clean bubbles
+htm/textanim.py         bold Fredoka caption chunks (no bg/rule) + bubbles
+assets/fonts/           bundled Fredoka SemiBold (OFL) + license
 htm/render.py           timeline + frame render + ffmpeg encode
 htm/dashboard.py        local web dashboard
-start_htm.bat           Windows double-click launcher (waits, then opens browser)
-config.example.json     copy to config.json for local settings (git-ignored)
-requirements.txt        core Python dependencies
-requirements-moss.txt   free MOSS clone dependencies
-requirements-local-clone.txt  optional heavy Chatterbox dependencies
-sample-script.md        sample Scene 15 script
-tests/                  parser regression tests
-cache/                  voice + timing caches (generated, git-ignored)
-jobs/                   dashboard build jobs (generated, git-ignored)
-uploads/                uploaded voice files (generated, git-ignored)
-models/                 MOSS weights (downloaded, git-ignored)
+config.json             backend/render/text settings (no key committed)
+cache/                  voice + timing caches
+jobs/                   dashboard build jobs (script, output, state)
+proof-script.md         Scene 15 proof script
+proof-scene15.mp4       proof render (from script alone, cached voice)
 ```
 
 ## Honest limits

@@ -27,7 +27,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from htm import b1_ai_art, fonts, packs, render, scenes, script_parse, voice, voice_upload  # noqa: E402
+from htm import b1_ai_art, packs, render, scenes, script_parse, voice, voice_upload  # noqa: E402
 
 TOOL_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -178,7 +178,7 @@ def cmd_import_voice(args):
 
 
 def cmd_templates(args):
-    from PIL import Image, ImageDraw
+    from PIL import Image, ImageDraw, ImageFont
     pack = packs.get_pack(getattr(args, "pack", None),
                           cfg=voice.load_config())
     names = [n for n in pack.templates if n != "endcard"]
@@ -186,7 +186,8 @@ def cmd_templates(args):
     rows = (len(names) + cols - 1) // cols
     sheet = Image.new("RGB", (cols * tw, rows * (th + 34)), (30, 30, 36))
     d = ImageDraw.Draw(sheet)
-    fnt = fonts.load_font(24)
+    fnt = ImageFont.truetype(
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 24)
     # neutral expression heads so templates read as finished scenes
     neutral = dict(pack.expressions.get(
         "soft", pack.expressions["neutral"]))
@@ -292,7 +293,7 @@ def main():
                    help="subtitle anchor y, %% of frame height (default 92.8)")
     b.add_argument("--text-color", help="subtitle colour #rrggbb")
     b.add_argument("--highlight-color",
-                   help="caption accent-rule colour #rrggbb")
+                   help="caption accent colour #rrggbb (legacy; captions have no rule)")
     b.add_argument("--font", help="subtitle font id (dejavu, liberation, "
                                   "noto, serif, mono)")
     b.add_argument("--font-size", type=int, help="subtitle font size")
