@@ -1,0 +1,1288 @@
+[
+ {
+  "id": "chart-crash",
+  "file": "chart-crash.webp",
+  "topic": "chart-down",
+  "emotion": "shocked",
+  "keywords": [
+   "chart",
+   "crash",
+   "price",
+   "fall",
+   "loss",
+   "crypto",
+   "invest",
+   "market",
+   "down",
+   "দাম",
+   "কমে",
+   "লস",
+   "チャート",
+   "暴落",
+   "下落",
+   "precio",
+   "baja",
+   "pérdida",
+   "チャート",
+   "下がる",
+   "減る"
+  ]
+ },
+ {
+  "id": "buy-or-not",
+  "file": "buy-or-not.webp",
+  "topic": "decision",
+  "emotion": "worried",
+  "keywords": [
+   "decision",
+   "choice",
+   "buy",
+   "or",
+   "not",
+   "doubt",
+   "কিনব",
+   "সিদ্ধান্ত",
+   "迷う",
+   "選択",
+   "decisión",
+   "comprar",
+   "duda"
+  ]
+ },
+ {
+  "id": "point-viewer",
+  "file": "point-viewer.webp",
+  "topic": "point",
+  "emotion": "happy",
+  "keywords": [
+   "you",
+   "viewer",
+   "point",
+   "this",
+   "video",
+   "তুমি",
+   "আপনি",
+   "あなた",
+   "これ",
+   "tú",
+   "mira"
+  ]
+ },
+ {
+  "id": "cash-pile",
+  "file": "cash-pile.webp",
+  "topic": "money",
+  "emotion": "happy",
+  "keywords": [
+   "money",
+   "cash",
+   "rich",
+   "wealth",
+   "taka",
+   "টাকা",
+   "ধন",
+   "お金",
+   "金持ち",
+   "dinero",
+   "rico"
+  ]
+ },
+ {
+  "id": "happy-life",
+  "file": "happy-life.webp",
+  "topic": "happiness",
+  "emotion": "happy",
+  "keywords": [
+   "happy",
+   "life",
+   "food",
+   "eat",
+   "সুখ",
+   "খাওয়া",
+   "幸せ",
+   "生活",
+   "felicidad",
+   "vida"
+  ]
+ },
+ {
+  "id": "invest-phone",
+  "file": "invest-phone.webp",
+  "topic": "invest",
+  "emotion": "happy",
+  "keywords": [
+   "invest",
+   "phone",
+   "trading",
+   "chart",
+   "ইনভেস্ট",
+   "投資",
+   "スマホ",
+   "invertir"
+  ]
+ },
+ {
+  "id": "too-much-happy",
+  "file": "too-much-happy.webp",
+  "topic": "bored",
+  "emotion": "tired",
+  "keywords": [
+   "bored",
+   "too",
+   "much",
+   "happy",
+   "sofa",
+   "cake",
+   "বিরক্ত",
+   "退屈",
+   "aburrido"
+  ]
+ },
+ {
+  "id": "ghost-kick",
+  "file": "ghost-kick.webp",
+  "topic": "sadness",
+  "emotion": "sad",
+  "keywords": [
+   "ghost",
+   "sad",
+   "sorrow",
+   "kick",
+   "দুঃখ",
+   "কষ্ট",
+   "悲しい",
+   "幽霊",
+   "tristeza"
+  ]
+ },
+ {
+  "id": "hurry-clock",
+  "file": "hurry-clock.webp",
+  "topic": "hurry",
+  "emotion": "worried",
+  "keywords": [
+   "hurry",
+   "late",
+   "clock",
+   "run",
+   "fast",
+   "দেরি",
+   "তাড়া",
+   "急ぐ",
+   "遅刻",
+   "prisa",
+   "tarde",
+   "reloj"
+  ]
+ },
+ {
+  "id": "buy-sorrow",
+  "file": "buy-sorrow.webp",
+  "topic": "shop-sorrow",
+  "emotion": "sad",
+  "keywords": [
+   "buy",
+   "sorrow",
+   "shop",
+   "counter",
+   "heart",
+   "cloud",
+   "কেনা",
+   "দুঃখ",
+   "買う",
+   "悲しみ",
+   "comprar"
+  ]
+ },
+ {
+  "id": "phone-trap",
+  "file": "phone-trap.webp",
+  "topic": "phone-addiction",
+  "emotion": "tired",
+  "keywords": [
+   "phone",
+   "addiction",
+   "trap",
+   "scroll",
+   "スマホ",
+   "中毒",
+   "依存",
+   "ফোন",
+   "আসক্তি",
+   "adicción",
+   "teléfono"
+  ]
+ },
+ {
+  "id": "night-bed-phone",
+  "file": "night-bed-phone.webp",
+  "topic": "night-phone",
+  "emotion": "tired",
+  "keywords": [
+   "night",
+   "bed",
+   "phone",
+   "sleep",
+   "late",
+   "夜",
+   "寝る",
+   "スマホ",
+   "রাত",
+   "ঘুম",
+   "noche",
+   "cama"
+  ]
+ },
+ {
+  "id": "brain-fight",
+  "file": "brain-fight.webp",
+  "topic": "brain",
+  "emotion": "neutral",
+  "keywords": [
+   "brain",
+   "mind",
+   "fight",
+   "engineers",
+   "脳",
+   "心",
+   "মস্তিষ্ক",
+   "cerebro",
+   "mente"
+  ]
+ },
+ {
+  "id": "dopamine",
+  "file": "dopamine.webp",
+  "topic": "dopamine",
+  "emotion": "happy",
+  "keywords": [
+   "dopamine",
+   "reward",
+   "brain",
+   "gift",
+   "ドーパミン",
+   "ご褒美",
+   "ডোপামিন",
+   "dopamina",
+   "recompensa"
+  ]
+ },
+ {
+  "id": "sometimes-reward",
+  "file": "sometimes-reward.webp",
+  "topic": "reward",
+  "emotion": "happy",
+  "keywords": [
+   "sometimes",
+   "reward",
+   "like",
+   "notification",
+   "たまに",
+   "ご褒美",
+   "মাঝে",
+   "মাঝে",
+   "a",
+   "veces"
+  ]
+ },
+ {
+  "id": "slot-machine",
+  "file": "slot-machine.webp",
+  "topic": "gambling",
+  "emotion": "hopeful",
+  "keywords": [
+   "slot",
+   "gambling",
+   "casino",
+   "chance",
+   "ギャンブル",
+   "スロット",
+   "জুয়া",
+   "casino",
+   "azar"
+  ]
+ },
+ {
+  "id": "infinite-scroll",
+  "file": "infinite-scroll.webp",
+  "topic": "scroll",
+  "emotion": "tired",
+  "keywords": [
+   "infinite",
+   "scroll",
+   "feed",
+   "endless",
+   "無限",
+   "スクロール",
+   "স্ক্রল",
+   "infinito"
+  ]
+ },
+ {
+  "id": "book-vs-phone",
+  "file": "book-vs-phone.webp",
+  "topic": "study-phone",
+  "emotion": "worried",
+  "keywords": [
+   "book",
+   "study",
+   "phone",
+   "distract",
+   "本",
+   "勉強",
+   "スマホ",
+   "বই",
+   "পড়া",
+   "libro",
+   "estudiar"
+  ]
+ },
+ {
+  "id": "auto-finger",
+  "file": "auto-finger.webp",
+  "topic": "habit-finger",
+  "emotion": "shocked",
+  "keywords": [
+   "finger",
+   "tap",
+   "automatic",
+   "habit",
+   "指",
+   "自動",
+   "আঙুল",
+   "dedo",
+   "automático",
+   "check",
+   "again",
+   "tap",
+   "チェック",
+   "何度も"
+  ]
+ },
+ {
+  "id": "fomo-crowd",
+  "file": "fomo-crowd.webp",
+  "topic": "fomo",
+  "emotion": "sad",
+  "keywords": [
+   "fomo",
+   "crowd",
+   "left",
+   "out",
+   "everyone",
+   "みんな",
+   "取り残される",
+   "সবাই",
+   "miedo",
+   "perder"
+  ]
+ },
+ {
+  "id": "notification-pull",
+  "file": "notification-pull.webp",
+  "topic": "notification",
+  "emotion": "worried",
+  "keywords": [
+   "notification",
+   "bell",
+   "pull",
+   "alert",
+   "通知",
+   "ベル",
+   "নোটিফিকেশন",
+   "notificación"
+  ]
+ },
+ {
+  "id": "red-badge",
+  "file": "red-badge.webp",
+  "topic": "badge",
+  "emotion": "shocked",
+  "keywords": [
+   "badge",
+   "red",
+   "dot",
+   "alert",
+   "number",
+   "バッジ",
+   "赤",
+   "ব্যাজ",
+   "insignia"
+  ]
+ },
+ {
+  "id": "designed-app",
+  "file": "designed-app.webp",
+  "topic": "designed",
+  "emotion": "neutral",
+  "keywords": [
+   "designed",
+   "system",
+   "engineers",
+   "gear",
+   "設計",
+   "仕組み",
+   "ডিজাইন",
+   "diseñado",
+   "sistema"
+  ]
+ },
+ {
+  "id": "escape-key",
+  "file": "escape-key.webp",
+  "topic": "escape",
+  "emotion": "hopeful",
+  "keywords": [
+   "escape",
+   "key",
+   "freedom",
+   "break",
+   "free",
+   "逃げる",
+   "鍵",
+   "自由",
+   "মুক্তি",
+   "escapar",
+   "llave"
+  ]
+ },
+ {
+  "id": "mute-bell",
+  "file": "mute-bell.webp",
+  "topic": "mute",
+  "emotion": "happy",
+  "keywords": [
+   "mute",
+   "silence",
+   "bell",
+   "off",
+   "quiet",
+   "通知オフ",
+   "静か",
+   "চুপ",
+   "silencio"
+  ]
+ },
+ {
+  "id": "other-room",
+  "file": "other-room.webp",
+  "topic": "relax-home",
+  "emotion": "happy",
+  "keywords": [
+   "room",
+   "sofa",
+   "relax",
+   "book",
+   "home",
+   "部屋",
+   "ソファ",
+   "ঘর",
+   "সোফা",
+   "habitación",
+   "sofá"
+  ]
+ },
+ {
+  "id": "sleep-well",
+  "file": "sleep-well.webp",
+  "topic": "sleep",
+  "emotion": "happy",
+  "keywords": [
+   "sleep",
+   "bed",
+   "night",
+   "rest",
+   "dream",
+   "寝る",
+   "睡眠",
+   "ঘুম",
+   "dormir",
+   "sueño"
+  ]
+ },
+ {
+  "id": "my-time",
+  "file": "my-time.webp",
+  "topic": "time",
+  "emotion": "happy",
+  "keywords": [
+   "time",
+   "clock",
+   "my",
+   "time",
+   "control",
+   "時間",
+   "自分",
+   "সময়",
+   "tiempo",
+   "reloj"
+  ]
+ },
+ {
+  "id": "new-habit",
+  "file": "new-habit.webp",
+  "topic": "habit",
+  "emotion": "happy",
+  "keywords": [
+   "habit",
+   "new",
+   "book",
+   "shoes",
+   "exercise",
+   "習慣",
+   "新しい",
+   "অভ্যাস",
+   "hábito",
+   "nuevo"
+  ]
+ },
+ {
+  "id": "pause-think",
+  "file": "pause-think.webp",
+  "topic": "think",
+  "emotion": "neutral",
+  "keywords": [
+   "pause",
+   "think",
+   "question",
+   "stop",
+   "止まる",
+   "考える",
+   "থামো",
+   "ভাবো",
+   "pausa",
+   "pensar"
+  ]
+ },
+ {
+  "id": "mirror-self",
+  "file": "mirror-self.webp",
+  "topic": "mirror",
+  "emotion": "sad",
+  "keywords": [
+   "mirror",
+   "self",
+   "really",
+   "face",
+   "鏡",
+   "自分",
+   "আয়না",
+   "espejo"
+  ]
+ },
+ {
+  "id": "comment-point",
+  "file": "comment-point.webp",
+  "topic": "comment",
+  "emotion": "happy",
+  "keywords": [
+   "comment",
+   "tell",
+   "me",
+   "opinion",
+   "コメント",
+   "教えて",
+   "কমেন্ট",
+   "comentario"
+  ]
+ },
+ {
+  "id": "cake-temptation",
+  "file": "cake-temptation.webp",
+  "topic": "food",
+  "emotion": "guilty",
+  "keywords": [
+   "cake",
+   "diet",
+   "temptation",
+   "eat",
+   "ケーキ",
+   "ダイエット",
+   "কেক",
+   "খাবার",
+   "pastel",
+   "dieta"
+  ]
+ },
+ {
+  "id": "maaiika-shrug",
+  "file": "maaiika-shrug.webp",
+  "topic": "procrastinate",
+  "emotion": "guilty",
+  "keywords": [
+   "later",
+   "whatever",
+   "shrug",
+   "pizza",
+   "まあいいか",
+   "後で",
+   "পরে",
+   "luego",
+   "da",
+   "igual"
+  ]
+ },
+ {
+  "id": "tomorrow-run",
+  "file": "tomorrow-run.webp",
+  "topic": "tomorrow",
+  "emotion": "tired",
+  "keywords": [
+   "tomorrow",
+   "later",
+   "run",
+   "away",
+   "明日",
+   "後回し",
+   "আগামীকাল",
+   "mañana"
+  ]
+ },
+ {
+  "id": "brain-habit-domino",
+  "file": "brain-habit-domino.webp",
+  "topic": "habit-brain",
+  "emotion": "worried",
+  "keywords": [
+   "brain",
+   "habit",
+   "domino",
+   "chain",
+   "脳",
+   "習慣",
+   "মস্তিষ্ক",
+   "অভ্যাস",
+   "cerebro",
+   "hábito"
+  ]
+ },
+ {
+  "id": "study-books",
+  "file": "study-books.webp",
+  "topic": "study",
+  "emotion": "tired",
+  "keywords": [
+   "study",
+   "books",
+   "school",
+   "heavy",
+   "勉強",
+   "本",
+   "পড়া",
+   "বই",
+   "estudiar",
+   "libros"
+  ]
+ },
+ {
+  "id": "money-shopping",
+  "file": "money-shopping.webp",
+  "topic": "spending",
+  "emotion": "shocked",
+  "keywords": [
+   "money",
+   "spend",
+   "shopping",
+   "piggy",
+   "お金",
+   "買い物",
+   "টাকা",
+   "খরচ",
+   "gastar",
+   "dinero"
+  ]
+ },
+ {
+  "id": "running-sun",
+  "file": "running-sun.webp",
+  "topic": "exercise",
+  "emotion": "happy",
+  "keywords": [
+   "run",
+   "exercise",
+   "morning",
+   "sun",
+   "走る",
+   "運動",
+   "দৌড়",
+   "ব্যায়াম",
+   "correr",
+   "ejercicio"
+  ]
+ },
+ {
+  "id": "tired-brain",
+  "file": "tired-brain.webp",
+  "topic": "tired",
+  "emotion": "tired",
+  "keywords": [
+   "tired",
+   "brain",
+   "exhausted",
+   "stress",
+   "疲れた",
+   "脳",
+   "ক্লান্ত",
+   "cansado",
+   "cerebro"
+  ]
+ },
+ {
+  "id": "guilt-rain",
+  "file": "guilt-rain.webp",
+  "topic": "guilt",
+  "emotion": "sad",
+  "keywords": [
+   "guilt",
+   "rain",
+   "cloud",
+   "sad",
+   "罪悪感",
+   "後悔",
+   "অপরাধ",
+   "culpa"
+  ]
+ },
+ {
+  "id": "defiant-pizza",
+  "file": "defiant-pizza.webp",
+  "topic": "anger-food",
+  "emotion": "angry",
+  "keywords": [
+   "angry",
+   "defiant",
+   "pizza",
+   "eat",
+   "怒り",
+   "ピザ",
+   "রাগ",
+   "enojo",
+   "pizza"
+  ]
+ },
+ {
+  "id": "light-idea",
+  "file": "light-idea.webp",
+  "topic": "idea",
+  "emotion": "hopeful",
+  "keywords": [
+   "idea",
+   "lightbulb",
+   "brain",
+   "think",
+   "アイデア",
+   "ひらめき",
+   "আইডিয়া",
+   "idea",
+   "bombilla"
+  ]
+ },
+ {
+  "id": "habit-loop",
+  "file": "habit-loop.webp",
+  "topic": "loop",
+  "emotion": "tired",
+  "keywords": [
+   "loop",
+   "repeat",
+   "cycle",
+   "again",
+   "繰り返し",
+   "ループ",
+   "আবার",
+   "ciclo",
+   "repetir"
+  ]
+ },
+ {
+  "id": "success-trophy",
+  "file": "success-trophy.webp",
+  "topic": "success",
+  "emotion": "happy",
+  "keywords": [
+   "success",
+   "trophy",
+   "win",
+   "hurdle",
+   "成功",
+   "トロフィー",
+   "সফল",
+   "জয়",
+   "éxito",
+   "trofeo"
+  ]
+ },
+ {
+  "id": "stairs-growth",
+  "file": "stairs-growth.webp",
+  "topic": "growth",
+  "emotion": "hopeful",
+  "keywords": [
+   "stairs",
+   "growth",
+   "step",
+   "up",
+   "progress",
+   "階段",
+   "成長",
+   "সিঁড়ি",
+   "উন্নতি",
+   "escaleras",
+   "crecimiento"
+  ]
+ },
+ {
+  "id": "remember-dots",
+  "file": "remember-dots.webp",
+  "topic": "memory",
+  "emotion": "happy",
+  "keywords": [
+   "remember",
+   "memory",
+   "connect",
+   "dots",
+   "思い出す",
+   "記憶",
+   "মনে",
+   "স্মৃতি",
+   "recordar",
+   "memoria"
+  ]
+ },
+ {
+  "id": "proud-scarf",
+  "file": "proud-scarf.webp",
+  "topic": "proud",
+  "emotion": "happy",
+  "keywords": [
+   "proud",
+   "confidence",
+   "dumbbell",
+   "誇り",
+   "自信",
+   "গর্ব",
+   "orgullo",
+   "confianza"
+  ]
+ },
+ {
+  "id": "winner-finish",
+  "file": "winner-finish.webp",
+  "topic": "winner",
+  "emotion": "happy",
+  "keywords": [
+   "winner",
+   "finish",
+   "goal",
+   "race",
+   "優勝",
+   "ゴール",
+   "জয়ী",
+   "ganador",
+   "meta"
+  ]
+ },
+ {
+  "id": "score-zero",
+  "file": "score-zero.webp",
+  "topic": "failure",
+  "emotion": "sad",
+  "keywords": [
+   "score",
+   "zero",
+   "fail",
+   "exam",
+   "点数",
+   "失敗",
+   "ফেল",
+   "ব্যর্থ",
+   "nota",
+   "fracaso"
+  ]
+ },
+ {
+  "id": "wallet-coins",
+  "file": "wallet-coins.webp",
+  "topic": "saving",
+  "emotion": "sad",
+  "keywords": [
+   "wallet",
+   "coins",
+   "saving",
+   "poor",
+   "財布",
+   "貯金",
+   "মানিব্যাগ",
+   "সঞ্চয়",
+   "cartera",
+   "ahorrar"
+  ]
+ },
+ {
+  "id": "calendar-check",
+  "file": "calendar-check.webp",
+  "topic": "calendar",
+  "emotion": "happy",
+  "keywords": [
+   "calendar",
+   "streak",
+   "days",
+   "カレンダー",
+   "続ける",
+   "ক্যালেন্ডার",
+   "calendario"
+  ]
+ },
+ {
+  "id": "ten-minutes",
+  "file": "ten-minutes.webp",
+  "topic": "focus-time",
+  "emotion": "neutral",
+  "keywords": [
+   "ten",
+   "minutes",
+   "timer",
+   "focus",
+   "desk",
+   "10分",
+   "集中",
+   "মনোযোগ",
+   "diez",
+   "minutos",
+   "enfoque"
+  ]
+ },
+ {
+  "id": "escape-door",
+  "file": "escape-door.webp",
+  "topic": "door-choice",
+  "emotion": "worried",
+  "keywords": [
+   "door",
+   "choice",
+   "black",
+   "white",
+   "escape",
+   "ドア",
+   "選択",
+   "দরজা",
+   "puerta",
+   "elección"
+  ]
+ },
+ {
+  "id": "weak-float",
+  "file": "weak-float.webp",
+  "topic": "weak",
+  "emotion": "sad",
+  "keywords": [
+   "weak",
+   "float",
+   "ring",
+   "water",
+   "弱い",
+   "দুর্বল",
+   "débil"
+  ]
+ },
+ {
+  "id": "flow-path",
+  "file": "flow-path.webp",
+  "topic": "flow",
+  "emotion": "hopeful",
+  "keywords": [
+   "flow",
+   "path",
+   "road",
+   "journey",
+   "sign",
+   "道",
+   "進む",
+   "পথ",
+   "camino"
+  ]
+ },
+ {
+  "id": "work-office",
+  "file": "work-office.webp",
+  "topic": "work",
+  "emotion": "tired",
+  "keywords": [
+   "work",
+   "office",
+   "job",
+   "desk",
+   "tired",
+   "boss",
+   "কাজ",
+   "অফিস",
+   "仕事",
+   "会社",
+   "trabajo",
+   "oficina"
+  ]
+ },
+ {
+  "id": "coffee-energy",
+  "file": "coffee-energy.webp",
+  "topic": "coffee",
+  "emotion": "happy",
+  "keywords": [
+   "coffee",
+   "morning",
+   "energy",
+   "cup",
+   "কফি",
+   "コーヒー",
+   "朝",
+   "café",
+   "mañana"
+  ]
+ },
+ {
+  "id": "doctor-health",
+  "file": "doctor-health.webp",
+  "topic": "health",
+  "emotion": "worried",
+  "keywords": [
+   "doctor",
+   "health",
+   "heart",
+   "sick",
+   "hospital",
+   "ডাক্তার",
+   "স্বাস্থ্য",
+   "医者",
+   "健康",
+   "doctor",
+   "salud"
+  ]
+ },
+ {
+  "id": "family-home",
+  "file": "family-home.webp",
+  "topic": "family",
+  "emotion": "happy",
+  "keywords": [
+   "family",
+   "home",
+   "parents",
+   "child",
+   "love",
+   "পরিবার",
+   "家族",
+   "familia",
+   "hogar"
+  ]
+ },
+ {
+  "id": "lonely-crowd",
+  "file": "lonely-crowd.webp",
+  "topic": "loneliness",
+  "emotion": "sad",
+  "keywords": [
+   "lonely",
+   "alone",
+   "crowd",
+   "friends",
+   "একা",
+   "বন্ধু",
+   "孤独",
+   "友達",
+   "soledad",
+   "amigos"
+  ]
+ },
+ {
+  "id": "confidence-hero",
+  "file": "confidence-hero.webp",
+  "topic": "confidence",
+  "emotion": "happy",
+  "keywords": [
+   "confidence",
+   "brave",
+   "hero",
+   "strong",
+   "আত্মবিশ্বাস",
+   "自信",
+   "勇気",
+   "confianza",
+   "valiente"
+  ]
+ },
+ {
+  "id": "secret-whisper",
+  "file": "secret-whisper.webp",
+  "topic": "secret",
+  "emotion": "neutral",
+  "keywords": [
+   "secret",
+   "whisper",
+   "hidden",
+   "গোপন",
+   "秘密",
+   "secreto",
+   "susurro"
+  ]
+ },
+ {
+  "id": "warning-sign",
+  "file": "warning-sign.webp",
+  "topic": "warning",
+  "emotion": "shocked",
+  "keywords": [
+   "warning",
+   "danger",
+   "careful",
+   "stop",
+   "সতর্ক",
+   "বিপদ",
+   "警告",
+   "危険",
+   "advertencia",
+   "peligro"
+  ]
+ },
+ {
+  "id": "morning-wake",
+  "file": "morning-wake.webp",
+  "topic": "morning",
+  "emotion": "happy",
+  "keywords": [
+   "morning",
+   "wake",
+   "alarm",
+   "sunrise",
+   "সকাল",
+   "ঘুম",
+   "ভাঙা",
+   "朝",
+   "起きる",
+   "mañana",
+   "despertar"
+  ]
+ },
+ {
+  "id": "dream-cloud",
+  "file": "dream-cloud.webp",
+  "topic": "dream",
+  "emotion": "happy",
+  "keywords": [
+   "dream",
+   "sleep",
+   "cloud",
+   "stars",
+   "স্বপ্ন",
+   "夢",
+   "sueño",
+   "soñar"
+  ]
+ },
+ {
+  "id": "focus-target",
+  "file": "focus-target.webp",
+  "topic": "focus",
+  "emotion": "neutral",
+  "keywords": [
+   "focus",
+   "target",
+   "goal",
+   "aim",
+   "মনোযোগ",
+   "লক্ষ্য",
+   "集中",
+   "目標",
+   "enfoque",
+   "meta"
+  ]
+ },
+ {
+  "id": "memory-brain-box",
+  "file": "memory-brain-box.webp",
+  "topic": "memory",
+  "emotion": "happy",
+  "keywords": [
+   "memory",
+   "brain",
+   "remember",
+   "forget",
+   "স্মৃতি",
+   "মনে",
+   "記憶",
+   "思い出す",
+   "memoria",
+   "recordar"
+  ]
+ },
+ {
+  "id": "shopping-spree",
+  "file": "shopping-spree.webp",
+  "topic": "shopping",
+  "emotion": "happy",
+  "keywords": [
+   "shopping",
+   "buy",
+   "cart",
+   "sale",
+   "কেনাকাটা",
+   "買い物",
+   "compras",
+   "tienda"
+  ]
+ },
+ {
+  "id": "social-likes",
+  "file": "social-likes.webp",
+  "topic": "likes",
+  "emotion": "happy",
+  "keywords": [
+   "likes",
+   "hearts",
+   "social",
+   "media",
+   "followers",
+   "লাইক",
+   "いいね",
+   "フォロワー",
+   "me",
+   "gusta",
+   "seguidores"
+  ]
+ },
+ {
+  "id": "relax-beach",
+  "file": "relax-beach.webp",
+  "topic": "relax",
+  "emotion": "happy",
+  "keywords": [
+   "relax",
+   "beach",
+   "hammock",
+   "rest",
+   "vacation",
+   "বিশ্রাম",
+   "ছুটি",
+   "休む",
+   "バカンス",
+   "relajar",
+   "playa",
+   "vacaciones"
+  ]
+ },
+ {
+  "id": "angry-steam",
+  "file": "angry-steam.webp",
+  "topic": "anger",
+  "emotion": "angry",
+  "keywords": [
+   "angry",
+   "anger",
+   "furious",
+   "mad",
+   "রাগ",
+   "怒り",
+   "enojo",
+   "furia"
+  ]
+ }
+]
