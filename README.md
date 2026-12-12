@@ -21,10 +21,17 @@ script.md ──► parse ──► voice generation ──► word timings ─�
 ### Windows — double-click
 
 Download or clone this repository, then **double-click `start_htm.bat`**.
-On the first run it creates `.venv`, installs the core Python
-dependencies, starts the local server, **waits until the dashboard
-responds**, and only then opens <http://127.0.0.1:8765> in your browser.
-Keep the minimized "HTM Studio Server" window open while using it.
+That is the only step, every time: the launcher closes any old HTM Studio
+server still running, **updates itself from GitHub** (when the folder is a
+git clone; with no internet it starts the version already on the PC),
+creates `.venv` and installs dependencies on the first run — and again
+whenever an update changes them — then starts the local server, **waits
+until the dashboard responds**, and only then opens
+<http://127.0.0.1:8765> in your browser. No `git pull`, no killing Python,
+no cmd commands. Updating replaces tracked code files only: your
+`config.json`, voice sample (`ref.wav`), uploads, jobs and `.venv` are
+untracked and are never touched. Keep the "HTM Studio Server" window open
+while using it.
 
 One-line clone + run (Command Prompt or PowerShell, with Git installed):
 
