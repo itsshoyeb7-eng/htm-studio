@@ -92,7 +92,7 @@ def upload_path(upload_id):
     return None
 
 
-def prepare(lines, audio_path, progress=None):
+def prepare(lines, audio_path, progress=None, language="en"):
     """Transcribe + align an uploaded voice file to the script lines.
 
     Returns dict(audio_path, duration, line_starts, line_durations,
@@ -111,28 +111,37 @@ def prepare(lines, audio_path, progress=None):
                  "downloading speech model (first time only) — "
                  "this can take a few minutes, then transcription "
                  "starts")
-    whisper_words = timings.transcribe_words(audio_path)
+    whisper_words = timings.transcribe_words(audio_path, language)
     if not whisper_words:
         raise ValueError(
             "no speech found in the uploaded voice file — "
             "check the file and try again")
 
     spoken = [ln for ln in lines if not ln.endcard]
-    full_text = " ".join(ln.text for ln in spoken)
+    ja = language == "ja"
+    full_text = "".join(ln.text for ln in spoken) if ja else \
+        " ".join(ln.text for ln in spoken)
     aligned = timings.align_words(full_text, whisper_words, duration)
 
-    # match quality: normalized-token similarity script vs transcript
-    s_norm = timings.normalize_tokens(full_text)
-    w_norm = timings.normalize_tokens(
-        " ".join(w["word"] for w in whisper_words))
-    match_ratio = difflib.SequenceMatcher(
-        a=s_norm, b=w_norm, autojunk=False).ratio()
+    # match quality: script vs transcript similarity
+    if language == "en":
+        s_norm = timings.normalize_tokens(full_text)
+        w_norm = timings.normalize_tokens(
+            " ".join(w["word"] for w in whisper_words))
+        match_ratio = difflib.SequenceMatcher(
+            a=s_norm, b=w_norm, autojunk=False).ratio()
+    else:
+        s_norm = timings._squash(full_text)
+        w_norm = timings._squash(
+            " ".join(w["word"] for w in whisper_words))
+        match_ratio = difflib.SequenceMatcher(
+            None, s_norm, w_norm).ratio()
 
     line_starts, line_durations, line_words = {}, {}, {}
     pos = 0
     prev_start = 0.0
     for ln in spoken:
-        n = len(ln.text.split())
+        n = -(-len(ln.text) // 4) if ja else len(ln.text.split())
         words = aligned[pos:pos + n]
         pos += n
         for w in words:

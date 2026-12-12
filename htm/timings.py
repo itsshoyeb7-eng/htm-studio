@@ -13,8 +13,8 @@ import sys
 
 TOOL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE_DIR = os.path.join(TOOL_DIR, "cache", "timings")
-USER_SITE = os.path.expanduser("~/.local/lib/python3.12/site-packages")
-if os.path.isdir(USER_SITE) and USER_SITE not in sys.path:
+USER_SITE = "/home/hatch/.local/lib/python3.12/site-packages"
+if USER_SITE not in sys.path:
     sys.path.insert(0, USER_SITE)
 
 _model = None
@@ -72,18 +72,21 @@ def load_wav_16k(path):
     return np.frombuffer(r.stdout, dtype=np.float32)
 
 
-def transcribe_words(wav_path):
-    """[{word, start, end, prob}] for one line wav (cached)."""
+def transcribe_words(wav_path, language="en"):
+    """[{word, start, end, prob}] for one line wav (cached per language)."""
     os.makedirs(CACHE_DIR, exist_ok=True)
     with open(wav_path, "rb") as f:
         h = hashlib.sha1(f.read()).hexdigest()[:24]
-    cache_file = os.path.join(CACHE_DIR, h + ".json")
+    cache_file = os.path.join(CACHE_DIR, h + f".{language}.json")
+    if language == "en" and os.path.exists(os.path.join(CACHE_DIR, h + ".json")):
+        cache_file = os.path.join(CACHE_DIR, h + ".json")
     if os.path.exists(cache_file):
         with open(cache_file) as f:
             return json.load(f)
     audio = load_wav_16k(wav_path)
     segments, _info = _whisper().transcribe(
-        audio, language="en", word_timestamps=True, vad_filter=False)
+        audio, language=None if language == "auto" else language,
+        word_timestamps=True, vad_filter=False)
     words = []
     for seg in segments:
         for w in seg.words or []:
@@ -126,11 +129,25 @@ def normalize_tokens(text):
     return out
 
 
-def verify_line(script_text, wav_path):
-    """(ok, transcript): spoken words must match the script word-for-word."""
-    words = transcribe_words(wav_path)
+def _squash(text):
+    """Language-agnostic comparison form (JA/BN have no word spaces)."""
+    return re.sub(r"[^0-9a-z\u0980-\u09ff\u3040-\u30ff\u4e00-\u9fff]+",
+                  "", text.lower())
+
+
+def verify_line(script_text, wav_path, language="en"):
+    """(ok, transcript): spoken words must match the script.
+
+    English: word-for-word. Japanese/Bangla/Spanish: character-level
+    similarity >= 0.85 (whisper punctuation/spacing differs)."""
+    words = transcribe_words(wav_path, language)
     transcript = " ".join(w["word"] for w in words)
-    ok = normalize_tokens(script_text) == normalize_tokens(transcript)
+    if language == "en":
+        ok = normalize_tokens(script_text) == normalize_tokens(transcript)
+    else:
+        a, b = _squash(script_text), _squash(transcript)
+        ok = bool(a) and difflib.SequenceMatcher(
+            None, a, b).ratio() >= 0.85
     return ok, transcript
 
 
@@ -139,7 +156,14 @@ def align_words(script_text, whisper_words, line_dur):
 
     Returns [{text, start, end}] in script order (times relative to line).
     """
-    script_words = script_text.split()
+    # Japanese has no spaces: align per character chunk so caption
+    # timing still tracks the voice.
+    if re.search(r"[\u3040-\u30ff\u4e00-\u9fff]", script_text) \
+            and " " not in script_text.strip():
+        script_words = [script_text[i:i + 4]
+                        for i in range(0, len(script_text), 4)]
+    else:
+        script_words = script_text.split()
     if not whisper_words:
         # even spread fallback (should not happen with real voice)
         step = line_dur / max(1, len(script_words))

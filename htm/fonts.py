@@ -39,6 +39,20 @@ FONT_FAMILIES = {
         r"C:\Windows\Fonts\timesbd.ttf",
         "/System/Library/Fonts/Supplemental/Georgia Bold.ttf",
         "DejaVuSerif-Bold.ttf", "georgiab.ttf"]),
+    "noto-jp": ("Noto Sans JP / Yu Gothic Bold (Japanese)", [
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
+        "/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc",
+        r"C:\Windows\Fonts\YuGothB.ttc",
+        r"C:\Windows\Fonts\meiryob.ttc",
+        r"C:\Windows\Fonts\msgothic.ttc",
+        "/System/Library/Fonts/Hiragino Sans GB.ttc",
+        "NotoSansCJK-Bold.ttc", "YuGothB.ttc", "meiryob.ttc"]),
+    "bengali": ("Noto Sans Bengali / Nirmala Bold (Bangla)", [
+        "/usr/share/fonts/truetype/noto/NotoSansBengali-Bold.ttf",
+        "/usr/share/fonts/truetype/hind-siliguri/HindSiliguri-Bold.ttf",
+        r"C:\Windows\Fonts\NirmalaB.ttf",
+        r"C:\Windows\Fonts\vrindab.ttf",
+        "NotoSansBengali-Bold.ttf", "NirmalaB.ttf"]),
     "mono": ("Mono Bold (Consolas-like)", [
         "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
         "/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf",
