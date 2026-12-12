@@ -639,10 +639,8 @@ def actor_layer(meta, w=1080, h=820):
     d.arc([hx - head_r + 10, head_cy - head_r + 10, hx + head_r - 10,
            head_cy + head_r - 10], 100, 250, fill=(200, 200, 195), width=4)
     _face(d, hx, head_cy, head_r, emotion)
-    # doodles
-    for dx, dy, ch, col in ((-300, 90, "✦", YEL), (-255, 300, "♥", RED),
-                            (60, 60, "✦", BLUE), (-320, 520, "★", ORANGE)):
-        _center(d, cx + dx, dy, ch, 44, col)
+    # doodles are NOT baked in: draw_frame pops them in at narration
+    # beats (see _doodles), like elements arriving with the voice.
     # ground scribble
     for i in range(7):
         y = ground + 16 + i * 4
@@ -652,6 +650,86 @@ def actor_layer(meta, w=1080, h=820):
 
 
 # ------------------------------------------------------------------ frame
+def _clamp01(x):
+    return min(1.0, max(0.0, x))
+
+
+def _ease_out(x):
+    x = _clamp01(x)
+    return 1.0 - (1.0 - x) ** 3
+
+
+def _ease_back(x, s=1.9):
+    """Ease-out with overshoot — the pop/float-in feel."""
+    x = _clamp01(x)
+    return 1.0 + (s + 1.0) * (x - 1.0) ** 3 + s * (x - 1.0) ** 2
+
+
+def _fade(layer, alpha):
+    if alpha >= 0.99:
+        return layer
+    out = layer.copy()
+    out.putalpha(out.getchannel("A").point(lambda a: int(a * alpha)))
+    return out
+
+
+def _text_layer(text, font, color):
+    """RGBA layer with just the text, tight-cropped."""
+    probe = ImageDraw.Draw(Image.new("RGBA", (8, 8)))
+    b = probe.textbbox((0, 0), text, font=font)
+    im = Image.new("RGBA", (b[2] - b[0] + 8, b[3] - b[1] + 8),
+                   (0, 0, 0, 0))
+    ImageDraw.Draw(im).text((4 - b[0], 4 - b[1]), text, font=font,
+                            fill=color + (255,))
+    return im
+
+
+# emotion -> doodle marks that pop in around the actor at beats
+_DOODLES = {
+    "happy": [("✦", YEL), ("♥", RED), ("✦", BLUE), ("★", ORANGE)],
+    "laughing": [("✦", YEL), ("♥", RED), ("★", ORANGE), ("✦", BLUE)],
+    "hopeful": [("✦", YEL), ("★", ORANGE), ("♥", RED)],
+    "celebrate": [("✦", YEL), ("★", ORANGE), ("♥", RED), ("✦", BLUE)],
+    "worried": [("☂", BLUE), ("!", RED), ("☂", BLUE)],
+    "shocked": [("!", RED), ("✦", YEL), ("!", RED)],
+    "guilty": [("☂", BLUE), ("…", GREY), ("☂", BLUE)],
+    "sad": [("☂", BLUE), ("…", GREY)],
+    "tearful": [("☂", BLUE), ("☂", BLUE), ("…", GREY)],
+    "tired": [("Z", BLUE), ("z", BLUE), ("…", GREY)],
+    "cold": [("…", GREY), ("✦", BLUE)],
+    "angry": [("✦", RED), ("!", RED)],
+    "neutral": [("✦", YEL), ("?", BLUE), ("✦", BLUE)],
+    "think": [("?", BLUE), ("✦", YEL), ("?", BLUE)],
+}
+_DOODLE_POS = [(-330, 60), (-285, 300), (95, 40), (-350, 520), (140, 330)]
+
+
+def _beat_times(shot, local_dur):
+    """Narration beat times (shot-local) from word timings: clause
+    starts after punctuation; falls back to shot fractions."""
+    words = shot.get("words") or []
+    beats = []
+    for i, w in enumerate(words):
+        if i and words[i - 1]["text"][-1:] in "、。？！,.!?;:":
+            beats.append(w["start"] - shot["start"])
+    if not beats:
+        beats = [local_dur * f for f in (0.3, 0.55, 0.8)]
+    return beats
+
+
+def _card_word_time(shot, meta):
+    """Shot-local time the card word is spoken (card entrance sync)."""
+    words = shot.get("words") or []
+    tokens = [re.sub(r"[^\w぀-ヿ一-鿿]", "", t).lower()
+              for t in re.split(r"\s+", meta["card"]) if t]
+    for w in words:
+        wt = re.sub(r"[^\w぀-ヿ一-鿿]", "", w["text"]).lower()
+        if wt and any(wt == tok or wt in tok or tok in wt
+                      for tok in tokens if tok):
+            return w["start"] - shot["start"]
+    return None
+
+
 def draw_frame(tl, t, text_settings):
     """One B1 frame at time t (seconds). tl['b1'] from build_timeline."""
     canvas = tuple(tl.get("canvas") or (1920, 1080))
@@ -676,9 +754,15 @@ def draw_frame(tl, t, text_settings):
 
     if meta["endcard"]:
         f, _sz, _w = _fit(d, meta["text"], cw - 240, 92, family)
-        b = d.textbbox((0, 0), meta["text"], font=f)
-        d.text((cw / 2 - (b[2] - b[0]) / 2 - b[0], ch / 2 - 60),
-               meta["text"], font=f, fill=INK)
+        layer = _text_layer(meta["text"], f, INK)
+        p = _ease_back(local / 0.45)
+        if p < 1.0:
+            nw = max(8, int(layer.width * (0.85 + 0.15 * p)))
+            layer = _fade(layer.resize(
+                (nw, int(layer.height * nw / layer.width)),
+                Image.BILINEAR), _clamp01(local / 0.3))
+        im.paste(layer, (int(cw / 2 - layer.width / 2),
+                         int(ch / 2 - layer.height / 2)), layer)
         return im
 
     if portrait:
@@ -692,37 +776,87 @@ def draw_frame(tl, t, text_settings):
         actor_box = (660, 55, 1180, 900)
         cap_y, cap_size = ch - 128, 48
 
-    # headline + animated red underline + sub
+    # headline slides/fades in, red underline draws in, sub follows —
+    # elements arrive with the narration, not all present at frame 0
     f, _sz, hw = _fit(d, meta["headline"], hmax, hsize, family)
-    d.text((hx, hy), meta["headline"], font=f, fill=INK)
-    prog = min(1.0, max(0.0, (local - 0.1) / 0.6))
+    hp = _ease_out(local / 0.35)
+    hlayer = _fade(_text_layer(meta["headline"], f, INK),
+                   _clamp01(local / 0.25))
+    im.paste(hlayer, (int(hx - 46 * (1 - hp)), hy), hlayer)
+    prog = _ease_out((local - 0.1) / 0.6)
     uw = min(hmax - 40, max(150, hw)) * prog
     if uw > 4:
         d.line([hx, hy + hsize + 34, hx + uw, hy + hsize + 30],
                fill=RED, width=7)
+        d.ellipse([hx + uw - 6, hy + hsize + 24, hx + uw + 6,
+                   hy + hsize + 36], fill=RED)
     if meta["sub"]:
         f2, _s2, _w2 = _fit(d, meta["sub"], hmax, 44, family)
-        d.text((hx + 3, hy + hsize + 58), meta["sub"], font=f2, fill=GREY)
+        sp = _ease_out((local - 0.18) / 0.4)
+        if sp > 0:
+            slayer = _fade(_text_layer(meta["sub"], f2, GREY),
+                           _clamp01((local - 0.18) / 0.3))
+            im.paste(slayer, (hx + 3, int(hy + hsize + 58
+                                           + 22 * (1 - sp))), slayer)
 
-    # card pops in 0.3-0.6s, then holds (manifest keys)
-    if local >= 0.3:
-        p = min(1.0, (local - 0.3) / 0.3)
-        card = _cached_card(meta, card_w).copy()
-        if p < 1.0:
-            nw = int(card_w * (0.9 + 0.1 * p))
-            card = card.resize((nw, int(card.height * nw / card_w)),
-                               Image.BILINEAR)
-            alpha = card.getchannel("A").point(lambda a: int(a * p))
-            card.putalpha(alpha)
-        im.paste(card, (card_x, card_y), card)
+    # card FLOATS in at its spoken word (original manifest keys:
+    # from lower-right, smaller, transparent -> settled), with
+    # overshoot pop + growing shadow, then holds still
+    card_at = _card_word_time(shot, meta)
+    if card_at is None:
+        card_at = 0.3
+    card_at = min(max(card_at - 0.05, 0.2), max(0.2, dur - 0.55))
+    if local >= card_at:
+        p = _clamp01((local - card_at) / 0.45)
+        e = _ease_back(p)
+        card = _cached_card(meta, card_w)
+        scale = 0.8 + 0.2 * e
+        nw = max(8, int(card_w * scale))
+        nh = int(card.height * nw / card_w)
+        cxp = card_x + card_w / 2 + 34 * (1 - e)
+        cyp = card_y + card.height / 2 + 48 * (1 - e)
+        if p < 1.0:                     # soft shadow grows in
+            sh = Image.new("RGBA", (nw, nh), (0, 0, 0, 0))
+            ImageDraw.Draw(sh).rounded_rectangle(
+                [6, 10, nw - 6, nh - 2], radius=18,
+                fill=(60, 55, 40, int(70 * p)))
+            im.paste(sh, (int(cxp - nw / 2), int(cyp - nh / 2 + 10)), sh)
+        card = _fade(card.resize((nw, nh), Image.BILINEAR),
+                     _clamp01(p / 0.55))
+        im.paste(card, (int(cxp - nw / 2), int(cyp - nh / 2)), card)
 
-    # actor: progressive forward translation, NO sway/rotation
-    dx_total = 44 if meta["pose"] == "kick" else 34
-    dx = int(dx_total * min(1.0, local / dur))
+    # actor: quick settle-in, then STEPPED forward translation at
+    # narration beats (original action keys) — no sway/rotation
+    beats = _beat_times(shot, dur)
+    dx_total = 52 if meta["pose"] == "kick" else 38
+    steps = [b for b in beats if 0.25 < b < dur - 0.15][:2] \
+        or [dur * 0.45, dur * 0.78]
+    dx = 0.0
+    for i, b in enumerate(steps):
+        dx += (dx_total / len(steps)) * _ease_out((local - b) / 0.22)
+    settle = 40 * (1 - _ease_out(local / 0.35))
     actor = _cached_actor(meta)
     ax, ay, aw, ah = actor_box
     actor = actor.resize((aw, ah), Image.BILINEAR)
-    im.paste(actor, (ax + dx, ay), actor)
+    im.paste(actor, (int(ax + dx + settle), ay), actor)
+
+    # doodle marks pop in staggered at beats around the actor
+    marks = _DOODLES.get(meta["emotion"], _DOODLES["neutral"])
+    sx = aw / 1080.0
+    for i, (ch, col) in enumerate(marks):
+        at = beats[i % len(beats)] + 0.12 * i if beats else 0.4 + 0.3 * i
+        p = _clamp01((local - at) / 0.3)
+        if p <= 0:
+            continue
+        e = _ease_back(p, s=2.4)
+        size = max(10, int(52 * sx * (0.4 + 0.6 * e)))
+        ddx, ddy = _DOODLE_POS[i % len(_DOODLE_POS)]
+        mx = ax + dx + settle + (410 + ddx) * sx
+        my = ay + ddy * (ah / 820.0)
+        layer = _fade(_text_layer(ch, _font(size, ch), col),
+                      _clamp01(p / 0.5))
+        im.paste(layer, (int(mx - layer.width / 2),
+                         int(my - layer.height / 2)), layer)
 
     # caption chunk (plain ink, no background) synced to voice
     if (text_settings or {}).get("enabled", True):
@@ -737,9 +871,14 @@ def draw_frame(tl, t, text_settings):
                 size = int((text_settings or {}).get("font_size") or cap_size)
                 size = min(max(size, 36), 72)
                 f3, _s3, _w3 = _fit(d, cap["text"], cw - 220, size, family)
-                b3 = d.textbbox((0, 0), cap["text"], font=f3)
-                d.text((cw / 2 - (b3[2] - b3[0]) / 2 - b3[0], cap_y),
-                       cap["text"], font=f3, fill=tuple(color))
+                # caption chunk pops in with its spoken words
+                cp = _clamp01((t - cap["start"]) / 0.16)
+                layer = _fade(_text_layer(cap["text"], f3, tuple(color)),
+                              cp)
+                im.paste(layer,
+                         (int(cw / 2 - layer.width / 2),
+                          int(cap_y + 14 * (1 - _ease_out(cp)))),
+                         layer)
                 break
     return im
 

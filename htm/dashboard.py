@@ -117,9 +117,9 @@ def analyze(script_text, backend_req=None, pack_id=None,
                     backend="uploaded", voice_cached=len(lines),
                     voice_to_generate=0, warning=warning)
     try:
-        backend = voice.resolve_backend(cfg, backend_req)
         lang = voice.resolve_language(
             cfg, language, " ".join(l.text for l in lines))
+        backend = voice.resolve_backend(cfg, backend_req, lang)
         voice.check_language_support(backend, lang)
     except RuntimeError as e:
         return dict(error=str(e), lines=len(lines))
@@ -501,9 +501,11 @@ input[type=range]{width:100%;accent-color:var(--acc)}
         Language also drives subtitle font + voice checking.</div></div>
       <div class="hint" id="voicehint"></div>
       <div style="margin-top:12px">
-        <label for="reffile">Your voice sample — for the free clone
-          (10–30 seconds of English speech; a full voice file works
-          too, only the first 30 seconds are kept)</label>
+        <label for="reffile">Your voice sample — optional, to clone
+          your own voice (Auto voice already works with the built-in
+          voice; upload 10–30 seconds of your speech to replace it —
+          a full voice file works too, only the first 30 seconds are
+          kept)</label>
         <input type="file" id="reffile"
                accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.opus,.flac,.webm">
         <div class="hint" id="refhint"></div>
@@ -661,15 +663,17 @@ async function loadInfo(packId){
     if(el) el.checked=true;}
   $('badges').innerHTML=
     `<span class="badge">ElevenLabs: ${s.elevenlabs.ready?'<b>ready</b>':'<span class="off">not configured</span>'}</span>`+
-    `<span class="badge">MOSS clone (free): ${s.moss&&s.moss.ready?'<b>ready</b>'+(s.moss.models_downloaded?'':' (model downloads on first use)'):'<span class="off">missing ref</span>'}</span>`+
+    `<span class="badge">MOSS clone (free): ${s.moss&&s.moss.ready?'<b>ready</b>'+(s.moss.ref_source==='builtin'?' (built-in voice)':'')+(s.moss.models_downloaded?'':' (model downloads on first use)'):'<span class="off">missing ref</span>'}</span>`+
     `<span class="badge">Chatterbox: ${s.chatterbox.ready?'<b>ready</b>':'<span class="off">missing ref</span>'}</span>`+
     `<span class="badge">Voice cache: <b>${s.cache_lines} lines</b></span>`;
   $('voicehint').textContent = s.elevenlabs.ready
     ? 'ElevenLabs is configured — voice generates in seconds per line.'
     : 'Auto uses the free MOSS clone (~30 min voice per episode; model ~728 MB downloads on first use, peak RAM ~4.8 GB). ElevenLabs key/voice ID not configured yet.';
-  $('refhint').textContent = (s.moss&&s.moss.ready)
-    ? '✓ Voice sample saved on this computer — the free clone is ready. Upload a new one anytime to replace it.'
-    : '⚠ No voice sample yet — upload one above, or the free clone cannot generate your voice.';
+  $('refhint').textContent = (s.moss&&s.moss.ref_source==='user')
+    ? '✓ Using your voice sample — the free clone speaks in your voice. Upload a new one anytime to replace it.'
+    : (s.moss&&s.moss.ready)
+    ? 'Using built-in voice — Auto voice works right away, no upload needed. Upload your sample above to clone your own voice instead.'
+    : '⚠ No voice sample found — upload one above so the free clone can generate voice.';
   // load the pack's sample script only if the box still holds the
   // previous pack's sample (never clobber a script being edited)
   if(!$('script').value || $('script').value===prevSample)

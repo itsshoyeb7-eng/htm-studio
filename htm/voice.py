@@ -7,10 +7,14 @@ Backends:
               never hardcoded, never logged, never shown in the dashboard.
   moss        Local MOSS-TTS-Nano clone (free, DEFAULT free backend:
               ~3.4x real-time, ~30 min voice per episode, peak RAM
-              ~4.8 GB, sequential). Same local reference voice; model
-              weights (~728 MB) download once, never committed.
+              ~4.8 GB, sequential). Works out of the box with the
+              bundled built-in reference voice
+              (assets/default_ref.wav); uploading a voice sample in
+              the dashboard replaces it with a clone of that voice.
+              Model weights (~728 MB) download once, never committed.
   chatterbox  Local Chatterbox clone (free, slow fallback: ~30x
-              real-time). Reference: ref.wav in the tool folder (local only).
+              real-time, English only). Same reference resolution:
+              uploaded sample first, built-in voice otherwise.
 
 Every line is cached by hash(backend + voice_id + text), so re-runs only
 generate changed lines. New lines are verified with faster-whisper
@@ -92,9 +96,34 @@ def _resolve_tool_path(value):
     return value if os.path.isabs(value) else os.path.join(TOOL_DIR, value)
 
 
+# Built-in reference voice shipped with the tool, so Auto voice works
+# with zero uploads. Neutral adult male sample generated with Kyutai
+# Pocket TTS (weights CC-BY-4.0) using its CC0 catalog voice "marius"
+# (voice-donations); see README "Built-in voice" for attribution.
+# It is NOT the user's voice — uploading a sample replaces it.
+DEFAULT_REF_WAV = os.path.join(TOOL_DIR, "assets", "default_ref.wav")
+
+
+def clone_ref(cfg):
+    """Resolve the clone reference voice: (path, source).
+
+    source is "user" when the configured/uploaded sample exists,
+    "builtin" when falling back to the bundled default sample, and
+    "missing" when neither exists (path is then the configured one,
+    for error messages).
+    """
+    configured = _resolve_tool_path(
+        cfg.get("moss", {}).get("ref_wav")
+        or cfg["chatterbox"]["ref_wav"])
+    if os.path.exists(configured):
+        return configured, "user"
+    if os.path.exists(DEFAULT_REF_WAV):
+        return DEFAULT_REF_WAV, "builtin"
+    return configured, "missing"
+
+
 def moss_ref_wav(cfg):
-    return _resolve_tool_path(cfg.get("moss", {}).get("ref_wav")
-                              or cfg["chatterbox"]["ref_wav"])
+    return clone_ref(cfg)[0]
 
 
 def moss_model_dir(cfg):
@@ -116,7 +145,7 @@ def elevenlabs_key(cfg):
 def config_status(cfg):
     """Dashboard-safe status: booleans only, never secret values."""
     key = elevenlabs_key(cfg)
-    ref = cfg["chatterbox"]["ref_wav"]
+    ref_path, ref_source = clone_ref(cfg)
     cached = 0
     if os.path.isdir(CACHE_DIR):
         cached = len([f for f in os.listdir(CACHE_DIR) if f.endswith(".wav")])
@@ -128,13 +157,15 @@ def config_status(cfg):
             "ready": bool(key and cfg["elevenlabs"].get("voice_id")),
         },
         "moss": {
-            "ref_wav_exists": os.path.exists(moss_ref_wav(cfg)),
+            "ref_wav_exists": ref_source != "missing",
+            "ref_source": ref_source,
             "models_downloaded": moss_models_present(cfg),
-            "ready": os.path.exists(moss_ref_wav(cfg)),
+            "ready": ref_source != "missing",
         },
         "chatterbox": {
-            "ref_wav_exists": os.path.exists(ref),
-            "ready": os.path.exists(ref),
+            "ref_wav_exists": ref_source != "missing",
+            "ref_source": ref_source,
+            "ready": ref_source != "missing",
         },
         "cache_lines": cached,
         "backend_setting": cfg["voice"].get("backend", "auto"),
@@ -145,7 +176,7 @@ def config_status(cfg):
     }
 
 
-def resolve_backend(cfg, requested=None):
+def resolve_backend(cfg, requested=None, language=None):
     want = requested or cfg["voice"].get("backend", "auto")
     st = config_status(cfg)
     if want == "elevenlabs":
@@ -156,34 +187,42 @@ def resolve_backend(cfg, requested=None):
                 "via the secure flow) and elevenlabs.voice_id (Shoyeb's "
                 "cloned voice ID). No key was found; nothing was sent.")
         return "elevenlabs"
-    if want == "moss":
-        if not st["moss"]["ready"]:
+    if want in ("moss", "chatterbox"):
+        if not st[want]["ready"]:
             raise RuntimeError(
-                f"MOSS clone reference voice not found: "
-                f"{moss_ref_wav(cfg)} (set moss.ref_wav or "
-                f"chatterbox.ref_wav in config.json; local file only)")
-        return "moss"
-    if want == "chatterbox":
-        if not st["chatterbox"]["ready"]:
-            raise RuntimeError(
-                f"Local clone reference voice not found: "
-                f"{cfg['chatterbox']['ref_wav']}")
-        return "chatterbox"
-    # auto: ElevenLabs when configured, else MOSS (free default),
-    # else the slow Chatterbox fallback
-    if st["elevenlabs"]["ready"]:
-        return "elevenlabs"
-    if st["moss"]["ready"]:
-        return "moss"
-    return "chatterbox"
+                "No clone reference voice found: upload a voice sample "
+                "in the dashboard (Auto voice), or restore the bundled "
+                f"{os.path.join('assets', 'default_ref.wav')}.")
+        return want
+    # auto: ElevenLabs when configured, else MOSS (free default, works
+    # out of the box with the built-in reference voice), else the slow
+    # Chatterbox fallback. Language-aware: never fall back to a backend
+    # that cannot speak the selected language when another ready one
+    # can (e.g. Japanese must not land on English-only Chatterbox).
+    order = [b for b in ("elevenlabs", "moss", "chatterbox")
+             if st[b]["ready"]]
+    if language:
+        for backend in order:
+            if language in BACKEND_LANGUAGES.get(backend, set()):
+                return backend
+        # Nothing ready speaks it (e.g. Bangla without ElevenLabs):
+        # prefer MOSS so check_language_support gives its clear error.
+        if "moss" in order:
+            return "moss"
+    return order[0] if order else "chatterbox"
 
 
 def voice_id_for(cfg, backend):
     if backend == "elevenlabs":
         return cfg["elevenlabs"]["voice_id"]
+    # Cache identity follows the reference actually in use, so lines
+    # generated with the built-in voice are never reused after the
+    # user uploads their own sample (and vice versa). The "user"
+    # names are the historical ones, keeping existing caches valid.
+    builtin = clone_ref(cfg)[1] == "builtin"
     if backend == "moss":
-        return "moss-clone"
-    return "local-clone"
+        return "moss-builtin" if builtin else "moss-clone"
+    return "local-builtin" if builtin else "local-clone"
 
 
 # ------------------------------------------------------------- languages
@@ -369,7 +408,7 @@ def _chatterbox_batch(cfg, jobs, progress):
             p for p in env["NO_PROXY"].split(",") if "[" not in p)
     worker = os.path.join(TOOL_DIR, "htm", "chatterbox_worker.py")
     proc = subprocess.Popen(
-        [sys.executable, worker, job_file, cfg["chatterbox"]["ref_wav"]],
+        [sys.executable, worker, job_file, clone_ref(cfg)[0]],
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
     done = 0
     for line in proc.stdout:
@@ -434,11 +473,18 @@ def ensure_voice(lines, cfg, backend=None, verify=True, progress=None,
     """
     progress = progress or (lambda *a: None)
     os.makedirs(CACHE_DIR, exist_ok=True)
-    backend = resolve_backend(cfg, backend)
     language = resolve_language(
         cfg, language, " ".join(ln.text for ln in lines))
+    backend = resolve_backend(cfg, backend, language)
     check_language_support(backend, language)
     vid = voice_id_for(cfg, backend)
+    if backend in ("moss", "chatterbox"):
+        ref_source = clone_ref(cfg)[1]
+        progress("voice", 0, len(lines),
+                 "using your uploaded voice sample"
+                 if ref_source == "user" else
+                 "using the built-in voice (upload a sample in the "
+                 "dashboard to clone your own voice)")
 
     paths, todo = {}, []
     for ln in lines:
