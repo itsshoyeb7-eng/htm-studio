@@ -117,14 +117,6 @@ def _room(d, tod, wall=WALL, floor=FLOOR, floor_y=770, accent=None):
     _gradient(d, [0, floor_y, W, H], _mix(_saturate(floor, 1.35),
                                           (255, 232, 196), 0.14),
               _mix(floor, (66, 40, 24), 0.38))
-    _im = getattr(d, "_image", None)
-    if _im is not None:
-        _ov = Image.new("RGBA", _im.size, (0, 0, 0, 0))
-        ImageDraw.Draw(_ov).polygon(
-            [(W * 0.30, floor_y), (W * 0.72, floor_y),
-             (W * 0.92, H), (W * 0.08, H)], fill=(255, 236, 200, 46))
-        _ov = _ov.filter(ImageFilter.GaussianBlur(30))
-        _im.paste(_ov, (0, 0), _ov)
     plank = _mix(floor, (58, 36, 22), 0.42)
     for i, y in enumerate(range(floor_y + 34, H, 42)):
         d.line([0, y, W, y], fill=plank, width=2)
@@ -211,9 +203,9 @@ def _window(d, x, y, w, h, tod):
                 d.ellipse([x + sx, y + sy, x + sx + 7, y + sy + 7],
                           fill=(245, 240, 214))
     else:
-        _glow(d, x + 76, y + 72, 150, (255, 190, 90), base=sky_top, strength=0.65)
-        d.ellipse([x + 38, y + 34, x + 114, y + 110],
-                  fill=(255, 214, 92), outline=(240, 170, 60), width=3)
+        # Indoor window: sky colour + clouds only. NO sun disc —
+        # sunlight belongs to outdoor scenes; indoors are lamp-lit
+        # (Shoyeb: "Ghorer vitor abr rod kisher?").
         for cx0, cy0, cw in ((x + w - 168, y + 54, 118),
                              (x + 52, y + h - 104, 132)):
             d.rounded_rectangle([cx0, cy0, cx0 + cw, cy0 + 38],
@@ -242,25 +234,9 @@ def _window(d, x, y, w, h, tod):
                    fill=_mix(curtain, (70, 34, 30), 0.28), width=3)
     d.rectangle([x - 18, y + h, x + w + 18, y + h + 18], fill=WOOD,
                 outline=INK, width=2)
-    if tod != "night":
-        # Sun shaft slanting into the room + warm pool on the floor:
-        # alpha-blended + blurred light shape, never a cream slab.
-        im = getattr(d, "_image", None)
-        if im is not None:
-            ov = Image.new("RGBA", im.size, (0, 0, 0, 0))
-            od = ImageDraw.Draw(ov)
-            od.polygon([(x + 24, y + h + 16), (x + w - 30, y + h + 16),
-                        (x + w + 300, 1006), (x + 200, 1006)],
-                       fill=(255, 214, 150, 118))
-            od.ellipse([x + 140, 948, x + w + 400, 1050],
-                       fill=(255, 210, 140, 128))
-            ov = ov.filter(ImageFilter.GaussianBlur(26))
-            im.paste(ov, (0, 0), ov)
-    # sunset/window glow halo spilling into the room (Shoyeb:
-    # "oder video te glow valo" — glow is a deliberate part)
-    if tod != "night":
-        _glow(d, x + w / 2, y + h / 2, int(w * 1.15),
-              (255, 168, 92), strength=0.42)
+    # No sun shaft, no sun pool on the floor, no window halo
+    # spilling into the room: indoor glow is lamp glow + warm rim
+    # glow + subtle bloom only.
     # little potted plant on the sill
     px = x + w - 72
     d.polygon([(px, y + h - 34), (px + 44, y + h - 34),
@@ -299,8 +275,8 @@ def _picture(d, x, y, w=220, h=280):
 
 
 def _pendant(d, cx, tod):
-    if tod in ("evening", "night"):
-        _glow(d, cx, 190, 190, (255, 214, 150))
+    _glow(d, cx, 190, 190, (255, 214, 150),
+          strength=0.36 if tod in ("evening", "night") else 0.20)
     d.line([cx, 0, cx, 96], fill=INK, width=6)
     d.ellipse([cx - 18, 88, cx + 18, 112], fill=WOOD_D, outline=INK)
     d.pieslice([cx - 76, 66, cx + 76, 218], start=180, end=360,
@@ -470,6 +446,7 @@ class Kitchen(Template):
     def back(self, d, tod):
         _room(d, tod, wall=(247, 214, 166), accent=(40, 98, 92))
         _window(d, 150, 130, 330, 330, tod)
+        _pendant(d, 960, tod)
         _clock(d, 560, 190, 54)
         # fridge
         d.rounded_rectangle([640, 300, 850, 800], radius=18,
@@ -569,7 +546,12 @@ class Living(Template):
                             fill=(36, 42, 56), outline=INK, width=3)
         d.rectangle([130, 290, 510, 520],
                     fill=(120, 170, 205) if tod != "night" else (70, 100, 140))
-        d.ellipse([210, 340, 330, 440], fill=(255, 220, 130))
+        d.polygon([(130, 520), (130, 440), (280, 380), (400, 450),
+                   (510, 410), (510, 520)], fill=(92, 148, 102))
+        d.rectangle([330, 430, 410, 500], fill=(240, 222, 200),
+                    outline=INK, width=2)
+        d.polygon([(322, 432), (370, 396), (418, 432)],
+                  fill=(160, 84, 64), outline=INK)
         d.rectangle([290, 540, 350, 580], fill=INK)
         # sofa (back + arms; seat under sitters)
         d.rounded_rectangle([600, 540, 1460, 830], radius=36,
@@ -666,6 +648,8 @@ class Bedroom(Template):
                                 fill=(252, 250, 244), outline=INK, width=3)
         # nightstand + lamp
         d.rectangle([1520, 640, 1700, 850], fill=WOOD_D, outline=INK, width=3)
+        _glow(d, 1610, 500, 300, (255, 205, 130), strength=0.50)
+        _glow(d, 1610, 860, 260, (255, 190, 110), strength=0.30)
         d.line([1610, 540, 1610, 640], fill=INK, width=6)
         d.pieslice([1548, 440, 1672, 564], start=180, end=360,
                    fill=(250, 226, 160), outline=INK, width=3)
@@ -714,6 +698,7 @@ class ChildBedroom(Template):
                             fill=(252, 250, 244), outline=INK, width=3)
         # nightstand + lamp + drawing card
         d.rectangle([1340, 660, 1500, 850], fill=WOOD_D, outline=INK, width=3)
+        _glow(d, 1400, 530, 260, (255, 205, 130), strength=0.50)
         d.line([1400, 570, 1400, 660], fill=INK, width=6)
         d.pieslice([1346, 478, 1454, 586], start=180, end=360,
                    fill=(250, 226, 160), outline=INK, width=3)
@@ -938,7 +923,8 @@ class Hallway(Template):
                   fill=(168, 84, 84), outline=INK, width=3)
         d.polygon([(360, 1700), (840, 1700), (930, 1820), (270, 1820)],
                   outline=(238, 196, 170), width=4)
-        # wall lamp
+        # wall lamp + its glow pool
+        _glow(d, 1782, 262, 240, (255, 205, 130), strength=0.45)
         d.pieslice([1720, 200, 1844, 324], start=180, end=360,
                    fill=(250, 226, 160), outline=INK, width=3)
 
@@ -1261,7 +1247,8 @@ def _v_backdrop(d, template_name, tod):
                             fill=(36, 42, 56), outline=INK, width=3)
         d.rectangle([262, 142, 818, 448],
                     fill=(120, 170, 205) if tod != "night" else (70, 100, 140))
-        d.ellipse([420, 220, 580, 360], fill=(255, 220, 130))
+        d.polygon([(262, 448), (262, 360), (480, 290), (660, 370),
+                   (818, 330), (818, 448)], fill=(92, 148, 102))
         _window(d, 60, 560, 250, 280, tod)
     elif template_name in ("bedroom", "child_bedroom"):
         _window(d, 70, 110, 290, 310, tod)
